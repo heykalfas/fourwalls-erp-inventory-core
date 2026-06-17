@@ -1,0 +1,481 @@
+@page "/receiving/{ReceivingHeaderId:long}"
+@rendermode InteractiveServer
+@inject IReceivingService ReceivingService
+@inject NavigationManager Nav
+
+<PageTitle>Receiving Detail</PageTitle>
+
+@if (Header is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <h3>Receiving @Header.ReceivingNumber</h3>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div style="@GetMessageStyle()">
+            @Message
+        </div>
+    }
+
+    <div style="border:1px solid #ddd; padding:16px; border-radius:8px; margin-bottom:20px;">
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+            <div>
+                <label><strong>Vendor</strong></label><br />
+                <input @bind="Header.VendorName" disabled="@IsPosted" style="width:100%;" />
+            </div>
+
+            <div>
+                <label><strong>Vendor Invoice</strong></label><br />
+                <input @bind="Header.VendorInvoiceNumber" disabled="@IsPosted" style="width:100%;" />
+            </div>
+
+            <div>
+                <label><strong>Received Date</strong></label><br />
+                <input type="date" @bind="Header.ReceivedDate" disabled="@IsPosted" style="width:100%;" />
+            </div>
+
+            <div>
+                <label><strong>Status</strong></label><br />
+                <span style="@GetStatusStyle(Header.Status)">
+                    @Header.Status
+                </span>
+            </div>
+
+            <div>
+                <label><strong>Purchase Order</strong></label><br />
+                @if (Header.PurchaseOrderHeaderId.HasValue)
+                {
+                    <button @onclick="OpenPurchaseOrder">
+                        @Header.PurchaseOrderNumber
+                    </button>
+                }
+                else
+                {
+                    <span style="background:#e2e3e5; padding:4px 8px; border-radius:4px;">
+                        Manual
+                    </span>
+                }
+            </div>
+
+            <div>
+                <label><strong>Version</strong></label><br />
+                <span style="background:#eef6ff; padding:4px 8px; border-radius:4px;">
+                    v@Header.ReceivingVersion
+                </span>
+            </div>
+
+            <div style="grid-column: span 3;">
+                <label><strong>Notes</strong></label><br />
+                <input @bind="Header.Notes" disabled="@IsPosted" style="width:100%;" />
+            </div>
+        </div>
+
+        <div style="margin-top:16px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button @onclick="BackToList">Back to Receiving</button>
+
+            @if (!IsPosted)
+            {
+                <button @onclick="SaveHeaderAsync">Save Header</button>
+                <button @onclick="PostToInventoryAsync">Post to Inventory</button>
+            }
+        </div>
+    </div>
+
+    @if (!IsPosted && !IsPurchaseOrderReceiving)
+    {
+        <h4>Add Receiving Line</h4>
+
+        <div style="border:1px solid #ddd; padding:16px; border-radius:8px; margin-bottom:20px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+                <div>
+                    <label>SKU *</label><br />
+                    <input @bind="NewLine.SKU" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Product</label><br />
+                    <input @bind="NewLine.Product" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Description</label><br />
+                    <input @bind="NewLine.Description" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Location</label><br />
+                    <select @bind="NewLine.LocationCode" style="width:100%;">
+                        <option>MAIN</option>
+                        <option>PRODUCTION</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label>Quantity Ordered</label><br />
+                    <input @bind="NewLine.QuantityOrdered" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Quantity Received *</label><br />
+                    <input @bind="NewLine.QuantityReceived" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Unit Cost</label><br />
+                    <input @bind="NewLine.UnitCost" style="width:100%;" />
+                </div>
+
+                <div style="grid-column: span 2;">
+                    <label>Notes</label><br />
+                    <input @bind="NewLine.Notes" style="width:100%;" />
+                </div>
+            </div>
+
+            <div style="margin-top:12px;">
+                <button @onclick="AddLineAsync">Add Line</button>
+            </div>
+        </div>
+    }
+
+    @if (!IsPosted && IsPurchaseOrderReceiving)
+    {
+        <div style="background:#eef6ff; border:1px solid #b6d4fe; padding:10px; margin-bottom:16px;">
+            <strong>PO Linked</strong> — enter received quantities on the copied lines below.
+        </div>
+    }
+
+    <h4>Receiving Lines</h4>
+
+    @if (Lines.Count == 0)
+    {
+        <p>No receiving lines found.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.SKU))'>SKU</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.Product))'>Product</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.Description))'>Description</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.LocationCode))'>Location</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.QuantityOrdered))'>Ordered</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.QuantityReceived))'>Received</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.QuantityOutstanding))'>Outstanding</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.LineStatus))'>Status</th>
+                    <th @onclick='() => SortBy(nameof(ReceivingLineDto.UnitCost))'>Cost</th>
+                    @if (!IsPosted)
+                    {
+                        <th>Action</th>
+                    }
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in Lines)
+                {
+                    <tr>
+                        <td>@row.SKU</td>
+                        <td>@row.Product</td>
+                        <td>@row.Description</td>
+                        <td>@row.LocationCode</td>
+                        <td>@FormatQty(row.QuantityOrdered ?? 0)</td>
+                        <td>
+                            @if (!IsPosted && IsPurchaseOrderReceiving)
+                            {
+                                <input @bind="row.QuantityReceived" style="width:90px;" />
+                            }
+                            else
+                            {
+                                @FormatQty(row.QuantityReceived)
+                            }
+                        </td>
+                        <td>@FormatQty(row.QuantityOutstanding ?? 0)</td>
+                        <td>
+                            <span style="@GetLineStatusStyle(row.LineStatus)">
+                                @ShortLineStatus(row.LineStatus)
+                            </span>
+                        </td>
+                        <td>@(row.UnitCost.HasValue ? row.UnitCost.Value.ToString("C") : "")</td>
+
+                        @if (!IsPosted)
+                        {
+                            <td>
+                                @if (IsPurchaseOrderReceiving)
+                                {
+                                    <button @onclick="() => SaveLineQuantityAsync(row)">
+                                        Save
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button @onclick="() => DeleteLineAsync(row)">
+                                        Delete
+                                    </button>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [Parameter] public long ReceivingHeaderId { get; set; }
+
+    private ReceivingHeaderDto? Header;
+    private List<ReceivingLineDto> Lines = new();
+    private ReceivingLineDto NewLine = new();
+    private string Message = "";
+    private bool IsError = false;
+
+    private bool IsPosted => Header?.Status == "POSTED";
+    private bool IsPurchaseOrderReceiving => Header?.PurchaseOrderHeaderId is not null;
+
+    private bool SortAscending = true;
+    private string SortColumn = nameof(ReceivingLineDto.SKU);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Header = await ReceivingService.GetReceivingHeaderAsync(ReceivingHeaderId);
+        Lines = await ReceivingService.GetReceivingLinesAsync(ReceivingHeaderId);
+
+        ApplySort();
+
+        NewLine = new ReceivingLineDto
+        {
+            ReceivingHeaderId = ReceivingHeaderId,
+            LocationCode = "MAIN",
+            QuantityOrdered = null,
+            QuantityReceived = 0
+        };
+    }
+
+    private async Task SaveHeaderAsync()
+    {
+        ClearMessage();
+
+        if (Header is null)
+        {
+            SetError("Receiving header could not be loaded.");
+            return;
+        }
+
+        var error = await ReceivingService.UpdateReceivingHeaderAsync(Header);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess("Receiving header saved.");
+
+        await LoadAsync();
+    }
+
+    private async Task AddLineAsync()
+    {
+        ClearMessage();
+
+        NewLine.ReceivingHeaderId = ReceivingHeaderId;
+
+        var error = await ReceivingService.AddReceivingLineAsync(NewLine);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess($"Added receiving line {NewLine.SKU}.");
+
+        await LoadAsync();
+    }
+
+    private async Task SaveLineQuantityAsync(ReceivingLineDto line)
+    {
+        ClearMessage();
+
+        var error = await ReceivingService.UpdateReceivingLineQuantityAsync(
+            line.ReceivingLineId,
+            line.QuantityReceived);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess($"Updated {line.SKU}.");
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteLineAsync(ReceivingLineDto line)
+    {
+        ClearMessage();
+
+        var error = await ReceivingService.DeleteReceivingLineAsync(line.ReceivingLineId);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess($"Deleted {line.SKU}.");
+
+        await LoadAsync();
+    }
+
+    private async Task PostToInventoryAsync()
+    {
+        ClearMessage();
+
+        if (Header is not null)
+        {
+            var headerError = await ReceivingService.UpdateReceivingHeaderAsync(Header);
+
+            if (!string.IsNullOrWhiteSpace(headerError))
+            {
+                SetError(headerError);
+                return;
+            }
+        }
+
+        var postError = await ReceivingService.PostReceivingToInventoryAsync(ReceivingHeaderId);
+
+        if (!string.IsNullOrWhiteSpace(postError))
+        {
+            SetError(postError);
+            return;
+        }
+
+        SetSuccess("Posted.");
+
+        await LoadAsync();
+    }
+
+    private void BackToList()
+    {
+        Nav.NavigateTo("/receiving");
+    }
+
+    private void OpenPurchaseOrder()
+    {
+        if (Header?.PurchaseOrderHeaderId is not null)
+        {
+            Nav.NavigateTo($"/purchaseorders/{Header.PurchaseOrderHeaderId.Value}");
+        }
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+
+        ApplySort();
+    }
+
+    private void ApplySort()
+    {
+        Func<ReceivingLineDto, object?> keySelector = SortColumn switch
+        {
+            nameof(ReceivingLineDto.SKU) => x => x.SKU,
+            nameof(ReceivingLineDto.Product) => x => x.Product,
+            nameof(ReceivingLineDto.Description) => x => x.Description,
+            nameof(ReceivingLineDto.LocationCode) => x => x.LocationCode,
+            nameof(ReceivingLineDto.QuantityOrdered) => x => x.QuantityOrdered,
+            nameof(ReceivingLineDto.QuantityReceived) => x => x.QuantityReceived,
+            nameof(ReceivingLineDto.QuantityOutstanding) => x => x.QuantityOutstanding,
+            nameof(ReceivingLineDto.LineStatus) => x => x.LineStatus,
+            nameof(ReceivingLineDto.UnitCost) => x => x.UnitCost,
+            _ => x => x.SKU
+        };
+
+        Lines = SortAscending
+            ? Lines.OrderBy(keySelector).ToList()
+            : Lines.OrderByDescending(keySelector).ToList();
+    }
+
+    private void ClearMessage()
+    {
+        Message = "";
+        IsError = false;
+    }
+
+    private void SetSuccess(string message)
+    {
+        Message = message;
+        IsError = false;
+    }
+
+    private void SetError(string message)
+    {
+        Message = message;
+        IsError = true;
+    }
+
+    private string GetMessageStyle()
+    {
+        return IsError
+            ? "background:#f8d7da; border:1px solid #f5c2c7; padding:8px; margin-bottom:12px;"
+            : "background:#d1e7dd; border:1px solid #badbcc; padding:8px; margin-bottom:12px;";
+    }
+
+    private string FormatQty(decimal value)
+    {
+        return value.ToString("N0");
+    }
+
+    private string ShortLineStatus(string? status)
+    {
+        return status switch
+        {
+            "FULLY RECEIVED" => "Full",
+            "PARTIAL" => "Partial",
+            "OPEN" => "Open",
+            _ => status ?? ""
+        };
+    }
+
+    private string GetStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "DRAFT" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "POSTED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "CANCELLED" => "background:#e2e3e5; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+
+    private string GetLineStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "OPEN" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "PARTIAL" => "background:#cfe2ff; padding:4px 8px; border-radius:4px;",
+            "FULLY RECEIVED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+}

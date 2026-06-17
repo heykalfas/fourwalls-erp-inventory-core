@@ -1,0 +1,302 @@
+<style>
+    /* REORDER_CONTROL_POLISH_FINAL */
+    .inventory-status-pill .inventory-status-pill,
+    .inv-status-pill .inv-status-pill,
+    .erp-inventory-status-pill .erp-inventory-status-pill {
+        background: transparent !important;
+        border: 0 !important;
+        padding: 0 !important;
+        min-width: 0 !important;
+        height: auto !important;
+        box-shadow: none !important;
+    }
+
+    .inventory-status-pill,
+    .inv-status-pill,
+    .erp-inventory-status-pill {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-width: 44px !important;
+        height: 24px !important;
+        border-radius: 999px !important;
+        padding: 3px 10px !important;
+        font-size: 12px !important;
+        font-weight: 800 !important;
+        line-height: 1 !important;
+        white-space: nowrap !important;
+        box-shadow: none !important;
+    }
+
+    tbody td:nth-child(12) select,
+    tbody td:nth-child(13) input:not([type="checkbox"]):not([type="radio"]),
+    tbody td:nth-child(11) select,
+    tbody td:nth-child(12) input:not([type="checkbox"]):not([type="radio"]) {
+        border: 1px solid #b8c7d3 !important;
+        border-radius: 999px !important;
+        background-color: #ffffff !important;
+        min-height: 28px !important;
+        padding: 5px 11px !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        box-shadow: none !important;
+    }
+</style>
+@page "/inventory/reorder"
+@rendermode InteractiveServer
+@inject IInventoryService InventoryService
+
+<PageTitle>Reorder Dashboard</PageTitle>
+
+<h3>Reorder Dashboard</h3>
+
+<div style="display:flex; gap:10px; margin-bottom:20px;">
+    <input class="erp-header-field" @bind="SearchText"
+           placeholder="Search reorder items..."
+           style="width:320px;" />
+
+    <button @onclick="SearchAsync">Search</button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(SaveMessage))
+{
+    <div style="background:#d1e7dd; border:1px solid #badbcc; padding:8px; margin-bottom:12px;">
+        @SaveMessage
+    </div>
+}
+
+@if (Loading)
+{
+    <p>Loading...</p>
+}
+else if (Items.Count == 0)
+{
+    <p>No reorder items found.</p>
+}
+else
+{
+    <table  class="table reorder-grid">
+        <thead>
+            <tr>
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.Product))'>
+                    Product
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.SKU))'>
+                    SKU
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.Description))'>
+                    Description
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.WarehouseStock))'>
+                    Warehouse
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.ProductionStock))'>
+                    Production
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.TotalQty))'>
+                    Total
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.AllocatedQty))'>
+                    Allocated
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.AvailableQty))'>
+                    Available
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.ReorderPoint))'>
+                    Reorder Point
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.Status))'>
+                    Status
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.StockType))'>
+                    Stock Type
+                </th>
+
+                <th @onclick='() => SortBy(nameof(InventoryAvailabilityDto.OrderStatus))'>
+                    Order Status
+                </th>
+
+                <th>
+                    Notes
+                </th>
+
+                <th></th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var row in Items)
+            {
+                <tr>
+                    <td>@row.Product</td>
+                    <td>@row.SKU</td>
+                    <td>@row.Description</td>
+
+                    <td>@FormatQty(row.WarehouseStock)</td>
+                    <td>@FormatQty(row.ProductionStock)</td>
+                    <td>@FormatQty(row.TotalQty)</td>
+                    <td>@FormatQty(row.AllocatedQty)</td>
+
+                    <td>
+                        <strong>@FormatQty(row.AvailableQty)</strong>
+                    </td>
+
+                    <td>@FormatQty(row.ReorderPoint)</td>
+
+                    <td><span class="@GetInventoryStatusPillClass(row.Status)">@row.Status</span></td>
+
+                    <td>@row.StockType</td>
+
+                    <td>
+                        <select @bind="row.OrderStatus">
+                            <option value=""></option>
+                            <option>Ordered</option>
+                            <option>Backordered</option>
+                            <option>Received</option>
+                            <option>Cancelled</option>
+                        </select>
+                    </td>
+
+                    <td>
+                        <input @bind="row.Notes" style="width:180px;" />
+                    </td>
+
+                    <td>
+                        <button @onclick="() => SaveAsync(row)">
+                            Save
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private bool Loading = true;
+
+    private string? SearchText;
+
+    private string SaveMessage = "";
+
+    private List<InventoryAvailabilityDto> Items = new();
+
+    private bool SortAscending = true;
+
+    private string SortColumn = nameof(InventoryAvailabilityDto.AvailableQty);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        Loading = true;
+
+        Items = await InventoryService.GetInventoryReorderDashboardAsync(SearchText);
+
+        ApplySort();
+
+        Loading = false;
+    }
+
+    private async Task SaveAsync(InventoryAvailabilityDto row)
+    {
+        await InventoryService.UpdateInventoryOrderStatusAsync(
+            row.InventoryItemId,
+            row.OrderStatus,
+            row.Notes);
+
+        SaveMessage = $"Saved reorder item {row.SKU}.";
+
+        await SearchAsync();
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+
+        ApplySort();
+    }
+
+    private void ApplySort()
+    {
+        Func<InventoryAvailabilityDto, object?> keySelector = SortColumn switch
+        {
+            nameof(InventoryAvailabilityDto.Product) => x => x.Product,
+            nameof(InventoryAvailabilityDto.SKU) => x => x.SKU,
+            nameof(InventoryAvailabilityDto.Description) => x => x.Description,
+            nameof(InventoryAvailabilityDto.WarehouseStock) => x => x.WarehouseStock,
+            nameof(InventoryAvailabilityDto.ProductionStock) => x => x.ProductionStock,
+            nameof(InventoryAvailabilityDto.TotalQty) => x => x.TotalQty,
+            nameof(InventoryAvailabilityDto.AllocatedQty) => x => x.AllocatedQty,
+            nameof(InventoryAvailabilityDto.AvailableQty) => x => x.AvailableQty,
+            nameof(InventoryAvailabilityDto.ReorderPoint) => x => x.ReorderPoint,
+            nameof(InventoryAvailabilityDto.Status) => x => x.Status,
+            nameof(InventoryAvailabilityDto.StockType) => x => x.StockType,
+            nameof(InventoryAvailabilityDto.OrderStatus) => x => x.OrderStatus,
+            _ => x => x.AvailableQty
+        };
+
+        Items = SortAscending
+            ? Items.OrderBy(keySelector).ToList()
+            : Items.OrderByDescending(keySelector).ToList();
+    }
+
+    private string FormatQty(decimal value)
+    {
+        return value.ToString("N0");
+    }
+
+    private string GetStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "OK" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "LOW" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "OUT" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            "Out of Stock" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            "Reorder Now" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "Order When Needed" => "background:#e2e3e5; padding:4px 8px; border-radius:4px;",
+            "Ordered" => "background:#cfe2ff; padding:4px 8px; border-radius:4px;",
+            "Backordered" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            "Received" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "Cancelled" => "background:#e2e3e5; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+
+    private static string GetInventoryStatusPillClass(string? status)
+    {
+        var normalized = (status ?? "").Trim().ToUpperInvariant();
+
+        return normalized switch
+        {
+            "OK" => "inventory-status-pill inventory-status-ok",
+            "LOW" => "inventory-status-pill inventory-status-low",
+            "OUT" => "inventory-status-pill inventory-status-out",
+            "OUT OF STOCK" => "inventory-status-pill inventory-status-out",
+            "" => "inventory-status-pill inventory-status-neutral",
+            _ => "inventory-status-pill inventory-status-neutral"
+        };
+    }
+}

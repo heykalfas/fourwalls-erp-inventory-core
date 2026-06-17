@@ -1,0 +1,174 @@
+@page "/receiving"
+@rendermode InteractiveServer
+@inject IReceivingService ReceivingService
+@inject NavigationManager Nav
+
+<PageTitle>Receiving</PageTitle>
+
+<h3>Receiving</h3>
+
+<div style="display:flex; gap:10px; margin-bottom:20px;">
+    <input class="erp-header-field" @bind="SearchText"
+           placeholder="Search receiving..."
+           style="width:320px;" />
+
+    <button @onclick="SearchAsync">Search</button>
+
+    <button @onclick="NewReceivingAsync">New Receiving</button>
+</div>
+
+@if (Loading)
+{
+    <p>Loading...</p>
+}
+else if (Receipts.Count == 0)
+{
+    <p>No receiving records found.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th @onclick='() => SortBy(nameof(ReceivingListItemDto.ReceivingNumber))'>Receiving #</th>
+                <th @onclick='() => SortBy(nameof(ReceivingListItemDto.VendorName))'>Vendor</th>
+                <th @onclick='() => SortBy(nameof(ReceivingListItemDto.VendorInvoiceNumber))'>Vendor Invoice</th>
+                <th @onclick='() => SortBy(nameof(ReceivingListItemDto.ReceivedDate))'>Received Date</th>
+                <th @onclick='() => SortBy(nameof(ReceivingListItemDto.Status))'>Status</th>
+                <th @onclick='() => SortBy(nameof(ReceivingListItemDto.LineCount))'>Lines</th>
+                <th @onclick='() => SortBy(nameof(ReceivingListItemDto.TotalQty))'>Total Qty</th>
+                <th>Notes</th>
+                <th></th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var row in Receipts)
+            {
+                <tr>
+                    <td>@row.ReceivingNumber</td>
+                    <td>@row.VendorName</td>
+                    <td>@row.VendorInvoiceNumber</td>
+                    <td>@(row.ReceivedDate.HasValue ? row.ReceivedDate.Value.ToString("MM/dd/yyyy") : "")</td>
+                    <td>
+                        <span class="@GetReceivingStatusPillClass(row.Status)">@row.Status</span>
+                    </td>
+                    <td>@row.LineCount</td>
+                    <td>@FormatQty(row.TotalQty)</td>
+                    <td>@row.Notes</td>
+                    <td>
+                        <button @onclick="() => OpenReceiving(row.ReceivingHeaderId)">
+                            Open
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private bool Loading = true;
+    private string? SearchText;
+    private List<ReceivingListItemDto> Receipts = new();
+
+    private bool SortAscending = true;
+    private string SortColumn = nameof(ReceivingListItemDto.ReceivingHeaderId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        Loading = true;
+
+        Receipts = await ReceivingService.GetReceivingListAsync(SearchText);
+
+        ApplySort();
+
+        Loading = false;
+    }
+
+    private async Task NewReceivingAsync()
+    {
+        var id = await ReceivingService.CreateReceivingHeaderAsync(
+            new ReceivingHeaderDto
+            {
+                ReceivedDate = DateTime.Today,
+                Status = "DRAFT"
+            });
+
+        Nav.NavigateTo($"/receiving/{id}");
+    }
+
+    private void OpenReceiving(long receivingHeaderId)
+    {
+        Nav.NavigateTo($"/receiving/{receivingHeaderId}");
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+
+        ApplySort();
+    }
+
+    private void ApplySort()
+    {
+        Func<ReceivingListItemDto, object?> keySelector = SortColumn switch
+        {
+            nameof(ReceivingListItemDto.ReceivingNumber) => x => x.ReceivingNumber,
+            nameof(ReceivingListItemDto.VendorName) => x => x.VendorName,
+            nameof(ReceivingListItemDto.VendorInvoiceNumber) => x => x.VendorInvoiceNumber,
+            nameof(ReceivingListItemDto.ReceivedDate) => x => x.ReceivedDate,
+            nameof(ReceivingListItemDto.Status) => x => x.Status,
+            nameof(ReceivingListItemDto.LineCount) => x => x.LineCount,
+            nameof(ReceivingListItemDto.TotalQty) => x => x.TotalQty,
+            _ => x => x.ReceivingHeaderId
+        };
+
+        Receipts = SortAscending
+            ? Receipts.OrderBy(keySelector).ToList()
+            : Receipts.OrderByDescending(keySelector).ToList();
+    }
+
+    private string FormatQty(decimal value)
+    {
+        return value.ToString("N0");
+    }
+
+    private string GetStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "DRAFT" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "POSTED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "CANCELLED" => "background:#e2e3e5; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+
+    private static string GetReceivingStatusPillClass(string? status)
+    {
+        var normalized = (status ?? "").Trim().ToUpperInvariant();
+
+        return normalized switch
+        {
+            "POSTED" => "receiving-status-pill receiving-status-posted",
+            "DRAFT" => "receiving-status-pill receiving-status-draft",
+            "CANCELLED" => "receiving-status-pill receiving-status-cancelled",
+            "" => "receiving-status-pill receiving-status-neutral",
+            _ => "receiving-status-pill receiving-status-neutral"
+        };
+    }
+}

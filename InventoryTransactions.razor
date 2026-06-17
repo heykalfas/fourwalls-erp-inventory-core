@@ -1,0 +1,181 @@
+@page "/inventory/transactions"
+@rendermode InteractiveServer
+@inject IInventoryService InventoryService
+
+<PageTitle>Inventory Transactions</PageTitle>
+
+<h3>Inventory Transactions</h3>
+
+<div style="display:flex; gap:10px; margin-bottom:20px;">
+    <input class="erp-header-field" @bind="SearchText"
+           placeholder="Search transactions..."
+           style="width:320px;" />
+
+    <button @onclick="SearchAsync">Search</button>
+</div>
+
+@if (Loading)
+{
+    <p>Loading...</p>
+}
+else if (Transactions.Count == 0)
+{
+    <p>No inventory transactions found.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.CreatedAt))'>Date @SortIndicator(nameof(InventoryTransactionDto.CreatedAt))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.TransactionType))'>Type @SortIndicator(nameof(InventoryTransactionDto.TransactionType))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.SKU))'>SKU @SortIndicator(nameof(InventoryTransactionDto.SKU))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.Product))'>Product @SortIndicator(nameof(InventoryTransactionDto.Product))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.Description))'>Description @SortIndicator(nameof(InventoryTransactionDto.Description))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.LocationCode))'>Location @SortIndicator(nameof(InventoryTransactionDto.LocationCode))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.Quantity))'>Qty @SortIndicator(nameof(InventoryTransactionDto.Quantity))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.ReferenceType))'>Reference @SortIndicator(nameof(InventoryTransactionDto.ReferenceType))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.Notes))'>Notes @SortIndicator(nameof(InventoryTransactionDto.Notes))</th>
+                <th @onclick='() => SortBy(nameof(InventoryTransactionDto.CreatedBy))'>User @SortIndicator(nameof(InventoryTransactionDto.CreatedBy))</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var row in Transactions)
+            {
+                <tr>
+                    <td>@row.CreatedAt.ToString("MM/dd/yyyy")</td>
+                    <td>
+                        <span style="@GetTransactionTypeStyle(row.TransactionType)">
+                            @row.TransactionType
+                        </span>
+                    </td>
+                    <td>@row.SKU</td>
+                    <td>@row.Product</td>
+                    <td>@row.Description</td>
+                    <td>@row.LocationCode</td>
+                    <td>@FormatQty(row.Quantity)</td>
+                    <td>@FormatReference(row)</td>
+                    <td>@row.Notes</td>
+                    <td>@row.CreatedBy</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private bool Loading = true;
+    private string? SearchText;
+    private List<InventoryTransactionDto> Transactions = new();
+
+    private bool SortAscending = false;
+    private string SortColumn = nameof(InventoryTransactionDto.CreatedAt);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        Loading = true;
+
+        Transactions = await InventoryService.GetInventoryTransactionsAsync(SearchText);
+
+        ApplySort();
+
+        Loading = false;
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+
+        ApplySort();
+    }
+
+    private void ApplySort()
+    {
+        Func<InventoryTransactionDto, object?> keySelector = SortColumn switch
+        {
+            nameof(InventoryTransactionDto.CreatedAt) => x => x.CreatedAt,
+            nameof(InventoryTransactionDto.TransactionType) => x => x.TransactionType,
+            nameof(InventoryTransactionDto.SKU) => x => x.SKU,
+            nameof(InventoryTransactionDto.Product) => x => x.Product,
+            nameof(InventoryTransactionDto.Description) => x => x.Description,
+            nameof(InventoryTransactionDto.LocationCode) => x => x.LocationCode,
+            nameof(InventoryTransactionDto.Quantity) => x => x.Quantity,
+            nameof(InventoryTransactionDto.ReferenceType) => x => x.ReferenceType,
+            nameof(InventoryTransactionDto.Notes) => x => x.Notes,
+            nameof(InventoryTransactionDto.CreatedBy) => x => x.CreatedBy,
+            _ => x => x.CreatedAt
+        };
+
+        Transactions = SortAscending
+            ? Transactions.OrderBy(keySelector).ToList()
+            : Transactions.OrderByDescending(keySelector).ToList();
+    }
+
+    private string FormatQty(decimal value)
+    {
+        return value.ToString("N0");
+    }
+
+    private string FormatReference(InventoryTransactionDto row)
+    {
+        if (string.IsNullOrWhiteSpace(row.ReferenceType))
+            return "";
+
+        if (row.ReferenceId.HasValue)
+            return $"{row.ReferenceType} #{row.ReferenceId.Value}";
+
+        return row.ReferenceType;
+    }
+
+    private string GetTransactionTypeStyle(string? transactionType)
+    {
+        return transactionType switch
+        {
+            "RECEIPT" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "SHIPMENT" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            "ALLOCATE" => "background:#cfe2ff; padding:4px 8px; border-radius:4px;",
+            "DEALLOCATE" => "background:#e2e3e5; padding:4px 8px; border-radius:4px;",
+            "ADJUSTMENT_IN" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "ADJUSTMENT_OUT" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            "ORDER_STATUS" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+
+    private static string GetInventoryStatusPillClass(string? status)
+    {
+        var normalized = (status ?? "").Trim().ToUpperInvariant();
+
+        return normalized switch
+        {
+            "OK" => "inventory-status-pill inventory-status-ok",
+            "LOW" => "inventory-status-pill inventory-status-low",
+            "OUT" => "inventory-status-pill inventory-status-out",
+            "OUT OF STOCK" => "inventory-status-pill inventory-status-out",
+            "" => "inventory-status-pill inventory-status-neutral",
+            _ => "inventory-status-pill inventory-status-neutral"
+        };
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(SortColumn, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+}

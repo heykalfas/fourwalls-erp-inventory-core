@@ -1,0 +1,654 @@
+@page "/inventory/material-planning"
+@using FourWallsERP.UI.Models.Inventory
+@using FourWallsERP.UI.Services
+@inject IMaterialPlanningService MaterialPlanningService
+@inject NavigationManager Nav
+
+<PageTitle>Material Planning</PageTitle>
+
+<h1>Material Planning</h1>
+
+<div class="material-planning-toolbar">
+    <input class="erp-header-field material-planning-search"
+           placeholder="Search material, SKU, product..."
+           @bind="SearchText"
+           @bind:event="oninput" />
+
+    <select class="erp-header-field" @bind="StatusFilter">
+        <option value="ALL">ALL STATUS</option>
+        <option value="SHORT">SHORT</option>
+        <option value="LOW">LOW</option>
+        <option value="OK">OK</option>
+        <option value="NO DEMAND">NO DEMAND</option>
+    </select>
+
+    <button class="ship-open-button" @onclick="ClearFilters">Clear</button>
+    <button class="ship-open-button" @onclick="LoadAsync">Refresh</button>
+</div>
+
+<div class="material-planning-cards">
+    <div class="material-planning-card">
+        <div class="material-planning-card-label">Open Materials</div>
+        <div class="material-planning-card-value">@FilteredMaterials.Count()</div>
+    </div>
+
+    <div class="material-planning-card">
+        <div class="material-planning-card-label">Open Jobs</div>
+        <div class="material-planning-card-value">@FilteredMaterials.Sum(x => x.OpenJobCount)</div>
+    </div>
+
+    <div class="material-planning-card">
+        <div class="material-planning-card-label">Open Demand</div>
+        <div class="material-planning-card-value">@FormatQty(FilteredMaterials.Sum(x => x.OpenDemandQty))</div>
+    </div>
+
+    <div class="material-planning-card">
+        <div class="material-planning-card-label">Short Materials</div>
+        <div class="material-planning-card-value">@FilteredMaterials.Count(x => x.IsShort)</div>
+    </div>
+</div>
+
+@if (Loading)
+{
+    <div class="material-planning-message">Loading material planning...</div>
+}
+else if (!FilteredMaterials.Any())
+{
+    <div class="material-planning-message">No open material demand found.</div>
+}
+else
+{
+    <div class="material-planning-grid-wrap">
+        <table class="material-planning-grid">
+            <thead>
+                <tr>
+                    <th @onclick='() => SortBy("MATERIAL")'>Material @SortIndicator("MATERIAL")</th>
+                    <th @onclick='() => SortBy("UOM")'>UOM @SortIndicator("UOM")</th>
+                    <th @onclick='() => SortBy("JOBS")'>Open Jobs @SortIndicator("JOBS")</th>
+                    <th @onclick='() => SortBy("DEMAND")'>Open Demand @SortIndicator("DEMAND")</th>
+                    <th @onclick='() => SortBy("ALLOCATED")'>Allocated @SortIndicator("ALLOCATED")</th>
+                    <th @onclick='() => SortBy("ONHAND")'>On Hand @SortIndicator("ONHAND")</th>
+                    <th @onclick='() => SortBy("AVAILABLE")'>Available @SortIndicator("AVAILABLE")</th>
+                    <th @onclick='() => SortBy("SHORTAGE")'>Shortage @SortIndicator("SHORTAGE")</th>
+                    <th @onclick='() => SortBy("STATUS")'>Status @SortIndicator("STATUS")</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in SortedMaterials)
+                {
+                    <tr class="@(SelectedInventoryItemId == row.InventoryItemId ? "material-planning-selected-row" : null)">
+                        <td>
+                            <div class="material-planning-primary">@DisplayText(row.ItemName)</div>
+                            <div class="material-planning-secondary">@DisplayText(row.ItemCode)</div>
+                        </td>
+                        <td>@DisplayText(row.InventoryUom)</td>
+                        <td>
+                            <div class="material-planning-primary">@row.OpenJobCount</div>
+                            <div class="material-planning-secondary">
+                                Ship: @row.OpenShipmentCount / Prod: @row.OpenProductionOrderCount
+                            </div>
+                        </td>
+                        <td>@FormatQty(row.OpenDemandQty)</td>
+                        <td>@FormatQty(row.ActiveAllocatedQty)</td>
+                        <td>@FormatQty(row.OnHandQty)</td>
+                        <td>@FormatQty(row.AvailableAfterOpenAllocations)</td>
+                        <td>
+                            @if (row.ShortageQty > 0)
+                            {
+                                <span class="material-planning-shortage">@FormatQty(row.ShortageQty)</span>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="@GetPlanningStatusClass(row.PlanningStatus)">
+                                @DisplayText(row.PlanningStatus)
+                            </span>
+                        </td>
+                        <td class="material-planning-action-cell">
+                            <button class="ship-open-button" @onclick="() => SelectMaterialAsync(row.InventoryItemId)">
+                                Open
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (SelectedMaterial is not null)
+{
+    <div class="material-planning-detail-panel">
+        <div class="material-planning-detail-header">
+            <div>
+                <div class="material-planning-detail-title">@DisplayText(SelectedMaterial.ItemName)</div>
+                <div class="material-planning-detail-subtitle">
+                    @DisplayText(SelectedMaterial.ItemCode) / @DisplayText(SelectedMaterial.InventoryUom)
+                </div>
+            </div>
+
+            <div class="material-planning-detail-actions">
+                <span class="@GetPlanningStatusClass(SelectedMaterial.PlanningStatus)">
+                    @DisplayText(SelectedMaterial.PlanningStatus)
+                </span>
+                <button class="ship-open-button" @onclick="CloseMaterialDetail">Close</button>
+            </div>
+        </div>
+
+        <div class="material-planning-detail-summary">
+            <div>
+                <span>Open Demand</span>
+                <strong>@FormatQty(SelectedMaterial.OpenDemandQty)</strong>
+            </div>
+            <div>
+                <span>Allocated</span>
+                <strong>@FormatQty(SelectedMaterial.ActiveAllocatedQty)</strong>
+            </div>
+            <div>
+                <span>On Hand</span>
+                <strong>@FormatQty(SelectedMaterial.OnHandQty)</strong>
+            </div>
+            <div>
+                <span>Available</span>
+                <strong>@FormatQty(SelectedMaterial.AvailableAfterOpenAllocations)</strong>
+            </div>
+            <div>
+                <span>Shortage</span>
+                <strong>@FormatQty(SelectedMaterial.ShortageQty)</strong>
+            </div>
+        </div>
+
+        @if (DetailLoading)
+        {
+            <div class="material-planning-message">Loading job detail...</div>
+        }
+        else if (!SelectedDetails.Any())
+        {
+            <div class="material-planning-message">No open job detail found for this material.</div>
+        }
+        else
+        {
+            <table class="material-planning-detail-grid">
+                <thead>
+                    <tr>
+                        <th>Trace</th>
+                        <th>Customer / Project</th>
+                        <th>Design / Product</th>
+                        <th>Shipment</th>
+                        <th>Production</th>
+                        <th>Demand</th>
+                        <th>Allocated</th>
+                        <th>Remaining</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var detail in SelectedDetails)
+                    {
+                        <tr>
+                            <td>
+                                <div class="material-planning-primary">@DisplayText(detail.QuoteNumber)</div>
+                                <div class="material-planning-secondary">@DisplayText(detail.SalesOrderNumber)</div>
+                            </td>
+                            <td>
+                                <div class="material-planning-primary">@DisplayText(detail.CustomerName)</div>
+                                <div class="material-planning-secondary">@DisplayText(detail.ProjectName)</div>
+                            </td>
+                            <td>
+                                <div class="material-planning-primary">@DisplayText(detail.DesignCode)</div>
+                                <div class="material-planning-secondary">@DisplayText(detail.ProductName)</div>
+                            </td>
+                            <td>
+                                <div class="material-planning-primary">@DisplayText(detail.ShipmentNumber)</div>
+                                <div class="material-planning-secondary">@DisplayText(detail.ShipmentStatus)</div>
+                            </td>
+                            <td>
+                                <div class="material-planning-primary">@DisplayText(detail.ProductionOrderNumber)</div>
+                                <div class="material-planning-secondary">@DisplayText(detail.ProductionStatus)</div>
+                            </td>
+                            <td>@FormatQty(detail.DemandQty)</td>
+                            <td>@FormatQty(detail.AllocatedQty)</td>
+                            <td>@FormatQty(detail.RemainingAllocatedQty)</td>
+                            <td>
+                                <span class="@GetAllocationStatusClass(detail.AllocationStatus)">
+                                    @DisplayText(detail.AllocationStatus)
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+<style>
+    .material-planning-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 8px 0 12px 0;
+    }
+
+    .material-planning-search {
+        min-width: 320px;
+    }
+
+    .material-planning-cards {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 10px 0 18px 0;
+    }
+
+    .material-planning-card {
+        min-width: 150px;
+        border: 1px solid #d8e0e6;
+        border-radius: 12px;
+        background: #ffffff;
+        padding: 12px 14px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .material-planning-card-label {
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+
+    .material-planning-card-value {
+        font-size: 24px;
+        font-weight: 900;
+        color: #1f2d3d;
+    }
+
+    .material-planning-message {
+        border: 1px solid #d8e0e6;
+        border-radius: 12px;
+        background: #ffffff;
+        padding: 14px;
+        margin: 14px 0;
+        color: #334155;
+        font-weight: 700;
+    }
+
+    .material-planning-grid-wrap,
+    .material-planning-detail-panel {
+        border: 1px solid #d8e0e6;
+        border-radius: 12px;
+        background: #ffffff;
+        overflow: hidden;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .material-planning-grid,
+    .material-planning-detail-grid {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .material-planning-grid th,
+    .material-planning-detail-grid th {
+        text-align: left;
+        padding: 9px 10px;
+        border-bottom: 2px solid #9aa7b0;
+        font-size: 12px;
+        color: #243447;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .material-planning-detail-grid th {
+        cursor: default;
+    }
+
+    .material-planning-grid td,
+    .material-planning-detail-grid td {
+        padding: 10px;
+        border-bottom: 1px solid #d8e0e6;
+        vertical-align: middle;
+        font-size: 13px;
+    }
+
+    .material-planning-grid tbody tr:hover {
+        background: #f8fafc;
+    }
+
+    .material-planning-selected-row {
+        background: #eef6ff !important;
+    }
+
+    .material-planning-primary {
+        font-weight: 900;
+        color: #1f2d3d;
+    }
+
+    .material-planning-secondary {
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 700;
+        margin-top: 2px;
+    }
+
+    .material-planning-action-cell {
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .material-status-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        min-height: 24px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 900;
+        white-space: nowrap;
+        border: 1px solid transparent;
+    }
+
+    .material-status-ok {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .material-status-low {
+        background: #fff3cd;
+        color: #664d03;
+        border-color: #ffecb5;
+    }
+
+    .material-status-short {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .material-status-neutral {
+        background: #e2e3e5;
+        color: #41464b;
+        border-color: #d3d6d8;
+    }
+
+    .material-planning-shortage {
+        font-weight: 900;
+        color: #842029;
+    }
+
+    .material-planning-detail-panel {
+        margin-top: 16px;
+        padding: 0;
+    }
+
+    .material-planning-detail-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid #d8e0e6;
+        background: #f8fafc;
+    }
+
+    .material-planning-detail-title {
+        font-size: 18px;
+        font-weight: 900;
+        color: #1f2d3d;
+    }
+
+    .material-planning-detail-subtitle {
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 700;
+        margin-top: 3px;
+    }
+
+    .material-planning-detail-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .material-planning-detail-summary {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(120px, 1fr));
+        gap: 0;
+        border-bottom: 1px solid #d8e0e6;
+    }
+
+    .material-planning-detail-summary div {
+        padding: 12px 14px;
+        border-right: 1px solid #d8e0e6;
+    }
+
+    .material-planning-detail-summary div:last-child {
+        border-right: 0;
+    }
+
+    .material-planning-detail-summary span {
+        display: block;
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+
+    .material-planning-detail-summary strong {
+        font-size: 18px;
+        color: #1f2d3d;
+        font-weight: 900;
+    }
+</style>
+
+@code {
+    private List<MaterialOpenDemandAvailabilityDto> Materials = new();
+    private List<MaterialOpenDemandAvailabilityDetailDto> SelectedDetails = new();
+
+    private bool Loading = true;
+    private bool DetailLoading;
+    private string SearchText = "";
+    private string StatusFilter = "ALL";
+    private string SortColumn = "STATUS";
+    private bool SortAscending = true;
+    private long? SelectedInventoryItemId;
+
+    private MaterialOpenDemandAvailabilityDto? SelectedMaterial =>
+        SelectedInventoryItemId.HasValue
+            ? Materials.FirstOrDefault(x => x.InventoryItemId == SelectedInventoryItemId.Value)
+            : null;
+
+    private IEnumerable<MaterialOpenDemandAvailabilityDto> FilteredMaterials
+    {
+        get
+        {
+            var query = Materials.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(SearchText))
+            {
+                var search = SearchText.Trim();
+
+                query = query.Where(x =>
+                    Contains(x.ItemCode, search)
+                    || Contains(x.ItemName, search)
+                    || Contains(x.ProductName, search)
+                    || Contains(x.Product, search)
+                    || Contains(x.Brand, search)
+                    || Contains(x.ProductType, search));
+            }
+
+            if (!string.Equals(StatusFilter, "ALL", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(x => string.Equals(x.PlanningStatus, StatusFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return query;
+        }
+    }
+
+    private IEnumerable<MaterialOpenDemandAvailabilityDto> SortedMaterials
+    {
+        get
+        {
+            var query = FilteredMaterials;
+
+            query = SortColumn switch
+            {
+                "MATERIAL" => SortAscending ? query.OrderBy(x => x.ItemName).ThenBy(x => x.ItemCode) : query.OrderByDescending(x => x.ItemName).ThenByDescending(x => x.ItemCode),
+                "UOM" => SortAscending ? query.OrderBy(x => x.InventoryUom) : query.OrderByDescending(x => x.InventoryUom),
+                "JOBS" => SortAscending ? query.OrderBy(x => x.OpenJobCount) : query.OrderByDescending(x => x.OpenJobCount),
+                "DEMAND" => SortAscending ? query.OrderBy(x => x.OpenDemandQty) : query.OrderByDescending(x => x.OpenDemandQty),
+                "ALLOCATED" => SortAscending ? query.OrderBy(x => x.ActiveAllocatedQty) : query.OrderByDescending(x => x.ActiveAllocatedQty),
+                "ONHAND" => SortAscending ? query.OrderBy(x => x.OnHandQty) : query.OrderByDescending(x => x.OnHandQty),
+                "AVAILABLE" => SortAscending ? query.OrderBy(x => x.AvailableAfterOpenAllocations) : query.OrderByDescending(x => x.AvailableAfterOpenAllocations),
+                "SHORTAGE" => SortAscending ? query.OrderBy(x => x.ShortageQty) : query.OrderByDescending(x => x.ShortageQty),
+                "STATUS" => SortAscending ? query.OrderBy(x => GetPlanningStatusSort(x.PlanningStatus)).ThenByDescending(x => x.ShortageQty) : query.OrderByDescending(x => GetPlanningStatusSort(x.PlanningStatus)).ThenByDescending(x => x.ShortageQty),
+                _ => query.OrderBy(x => x.ItemName)
+            };
+
+            return query;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+
+        try
+        {
+            Materials = await MaterialPlanningService.GetMaterialOpenDemandAvailabilityAsync();
+
+            if (SelectedInventoryItemId.HasValue && Materials.All(x => x.InventoryItemId != SelectedInventoryItemId.Value))
+            {
+                SelectedInventoryItemId = null;
+                SelectedDetails.Clear();
+            }
+
+            if (SelectedInventoryItemId.HasValue)
+            {
+                await LoadDetailAsync(SelectedInventoryItemId.Value);
+            }
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task SelectMaterialAsync(long inventoryItemId)
+    {
+        SelectedInventoryItemId = inventoryItemId;
+        await LoadDetailAsync(inventoryItemId);
+    }
+
+    private async Task LoadDetailAsync(long inventoryItemId)
+    {
+        DetailLoading = true;
+
+        try
+        {
+            SelectedDetails = await MaterialPlanningService.GetMaterialOpenDemandAvailabilityDetailAsync(inventoryItemId);
+        }
+        finally
+        {
+            DetailLoading = false;
+        }
+    }
+
+    private void CloseMaterialDetail()
+    {
+        SelectedInventoryItemId = null;
+        SelectedDetails.Clear();
+    }
+
+    private void ClearFilters()
+    {
+        SearchText = "";
+        StatusFilter = "ALL";
+    }
+
+    private void SortBy(string column)
+    {
+        if (string.Equals(SortColumn, column, StringComparison.OrdinalIgnoreCase))
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(SortColumn, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    private static bool Contains(string? value, string search)
+    {
+        return !string.IsNullOrWhiteSpace(value)
+               && value.Contains(search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string DisplayText(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private static string FormatQty(decimal value)
+    {
+        return value.ToString("0.##");
+    }
+
+    private static int GetPlanningStatusSort(string? status)
+    {
+        return (status ?? "").Trim().ToUpperInvariant() switch
+        {
+            "SHORT" => 1,
+            "LOW" => 2,
+            "OK" => 3,
+            "NO DEMAND" => 4,
+            _ => 9
+        };
+    }
+
+    private static string GetPlanningStatusClass(string? status)
+    {
+        return (status ?? "").Trim().ToUpperInvariant() switch
+        {
+            "OK" => "material-status-pill material-status-ok",
+            "LOW" => "material-status-pill material-status-low",
+            "SHORT" => "material-status-pill material-status-short",
+            "NO DEMAND" => "material-status-pill material-status-neutral",
+            _ => "material-status-pill material-status-neutral"
+        };
+    }
+
+    private static string GetAllocationStatusClass(string? status)
+    {
+        return (status ?? "").Trim().ToUpperInvariant() switch
+        {
+            "ALLOCATED" => "material-status-pill material-status-low",
+            "OPEN" => "material-status-pill material-status-low",
+            "CONSUMED" => "material-status-pill material-status-ok",
+            "RELEASED" => "material-status-pill material-status-neutral",
+            _ => "material-status-pill material-status-neutral"
+        };
+    }
+}

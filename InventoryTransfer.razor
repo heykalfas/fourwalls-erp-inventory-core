@@ -1,0 +1,440 @@
+@page "/inventory/transfer"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+@using System.Data
+
+@inject IConfiguration Config
+
+<PageTitle>Inventory Transfer</PageTitle>
+
+<style>
+    .inv-transfer-card {
+        border: 1px solid #d7d7d7;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 14px;
+        margin-bottom: 16px;
+    }
+
+    .inv-transfer-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(260px, 1fr));
+        gap: 14px 18px;
+        margin-bottom: 12px;
+    }
+
+    .inv-transfer-field label {
+        display: block;
+        font-weight: 800;
+        margin-bottom: 4px;
+    }
+
+    .inv-transfer-field select,
+    .inv-transfer-field input,
+    .inv-transfer-field textarea {
+        width: 100%;
+        padding: 6px 8px;
+    }
+
+    .inv-transfer-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+    }
+
+    .inv-transfer-message {
+        padding: 10px 12px;
+        border-radius: 6px;
+        margin-bottom: 12px;
+        font-weight: 800;
+    }
+
+    .inv-transfer-message.success {
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+    }
+
+    .inv-transfer-message.error {
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+    }
+
+    .inv-transfer-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .inv-transfer-table th {
+        background: #0b5d2a;
+        color: #ffffff;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .inv-transfer-table td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .inv-transfer-table tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .inv-transfer-muted {
+        color: #666;
+    }
+</style>
+
+<h2>Inventory Transfer</h2>
+
+@if (Loading)
+{
+    <p>Loading transfer setup...</p>
+}
+else
+{
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="@GetMessageClass()">
+            @Message
+        </div>
+    }
+
+    <div class="inv-transfer-card">
+        <h3>Create Transfer</h3>
+
+        <div class="inv-transfer-grid">
+            <div class="inv-transfer-field">
+                <label>Inventory Item</label>
+                <select @bind="SelectedInventoryItemId" @bind:after="OnItemChangedAsync">
+                    <option value="0">Select item...</option>
+                    @foreach (var item in Items)
+                    {
+                        <option value="@item.InventoryItemId">@item.DisplayName</option>
+                    }
+                </select>
+            </div>
+
+            <div class="inv-transfer-field">
+                <label>Quantity</label>
+                <input type="number" step="0.0001" min="0" @bind="TransferQty" />
+            </div>
+
+            <div class="inv-transfer-field">
+                <label>From Location</label>
+                <select @bind="FromInventoryLocationId">
+                    <option value="0">Select from location...</option>
+                    @foreach (var location in Locations)
+                    {
+                        <option value="@location.InventoryLocationId">@location.DisplayName</option>
+                    }
+                </select>
+            </div>
+
+            <div class="inv-transfer-field">
+                <label>To Location</label>
+                <select @bind="ToInventoryLocationId">
+                    <option value="0">Select to location...</option>
+                    @foreach (var location in Locations)
+                    {
+                        <option value="@location.InventoryLocationId">@location.DisplayName</option>
+                    }
+                </select>
+            </div>
+
+            <div class="inv-transfer-field">
+                <label>Reference Type</label>
+                <input @bind="ReferenceType" placeholder="TRANSFER, SHIPMENT, ADJUSTMENT..." />
+            </div>
+
+            <div class="inv-transfer-field">
+                <label>Reference ID</label>
+                <input type="number" @bind="ReferenceId" />
+            </div>
+
+            <div class="inv-transfer-field" style="grid-column: 1 / -1;">
+                <label>Notes</label>
+                <textarea rows="3" @bind="Notes" placeholder="Reason for transfer..."></textarea>
+            </div>
+        </div>
+
+        <div class="inv-transfer-actions">
+            <button @onclick="CreateTransferAsync">Create Transfer</button>
+            <button @onclick="ClearForm">Clear</button>
+            <button @onclick="LoadAsync">Refresh</button>
+        </div>
+    </div>
+
+    <div class="inv-transfer-card">
+        <h3>Selected Item Balances</h3>
+
+        @if (SelectedInventoryItemId <= 0)
+        {
+            <p class="inv-transfer-muted">Select an item to view balances by location.</p>
+        }
+        else if (Balances.Count == 0)
+        {
+            <p class="inv-transfer-muted">No balances found for the selected item.</p>
+        }
+        else
+        {
+            <table class="inv-transfer-table">
+                <thead>
+                    <tr>
+                        <th>Location</th>
+                        <th>On Hand</th>
+                        <th>Allocated</th>
+                        <th>Available</th>
+                        <th>Updated</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var row in Balances)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@row.LocationCode</strong><br />
+                                <span class="inv-transfer-muted">@row.LocationName</span>
+                            </td>
+                            <td>@FormatQty(row.OnHandQty)</td>
+                            <td>@FormatQty(row.AllocatedQty)</td>
+                            <td>@FormatQty(row.AvailableQty)</td>
+                            <td>@(row.UpdatedAt.HasValue ? row.UpdatedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+@code {
+    private bool Loading = true;
+    private string Message = "";
+    private bool IsError;
+
+    private List<InventoryTransferItemOption> Items = new();
+    private List<InventoryTransferLocationOption> Locations = new();
+    private List<InventoryTransferBalanceRow> Balances = new();
+
+    private long SelectedInventoryItemId;
+    private long FromInventoryLocationId;
+    private long ToInventoryLocationId;
+    private decimal TransferQty;
+    private string ReferenceType = "TRANSFER";
+    private long? ReferenceId;
+    private string Notes = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        Message = "";
+        IsError = false;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            using var grid =
+                await conn.QueryMultipleAsync(
+                    "dbo.usp_InventoryTransferLookup_Get",
+                    commandType: CommandType.StoredProcedure);
+
+            Items = (await grid.ReadAsync<InventoryTransferItemOption>()).ToList();
+            Locations = (await grid.ReadAsync<InventoryTransferLocationOption>()).ToList();
+
+            await LoadBalancesAsync(conn);
+        }
+        catch (Exception ex)
+        {
+            Message = ex.Message;
+            IsError = true;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task OnItemChangedAsync()
+    {
+        Message = "";
+        IsError = false;
+
+        using var conn = GetConnection();
+        await LoadBalancesAsync(conn);
+    }
+
+    private async Task LoadBalancesAsync(SqlConnection conn)
+    {
+        Balances = new();
+
+        if (SelectedInventoryItemId <= 0)
+            return;
+
+        Balances =
+            (await conn.QueryAsync<InventoryTransferBalanceRow>(
+                "dbo.usp_InventoryItemLocationBalances_Get",
+                new { InventoryItemId = SelectedInventoryItemId },
+                commandType: CommandType.StoredProcedure))
+            .ToList();
+    }
+
+    private async Task CreateTransferAsync()
+    {
+        Message = "";
+        IsError = false;
+
+        try
+        {
+            if (SelectedInventoryItemId <= 0)
+                throw new InvalidOperationException("Select an inventory item.");
+
+            if (FromInventoryLocationId <= 0)
+                throw new InvalidOperationException("Select a From location.");
+
+            if (ToInventoryLocationId <= 0)
+                throw new InvalidOperationException("Select a To location.");
+
+            if (FromInventoryLocationId == ToInventoryLocationId)
+                throw new InvalidOperationException("From and To locations cannot be the same.");
+
+            if (TransferQty <= 0)
+                throw new InvalidOperationException("Transfer quantity must be greater than zero.");
+
+            using var conn = GetConnection();
+
+            await conn.QueryFirstOrDefaultAsync<InventoryTransferResult>(
+                "dbo.usp_InventoryTransfer_Create",
+                new
+                {
+                    InventoryItemId = SelectedInventoryItemId,
+                    FromInventoryLocationId,
+                    ToInventoryLocationId,
+                    Quantity = TransferQty,
+                    ReferenceType,
+                    ReferenceId,
+                    Notes,
+                    CreatedBy = "ERP"
+                },
+                commandType: CommandType.StoredProcedure);
+
+            Message = "Inventory transfer created.";
+            IsError = false;
+
+            await LoadBalancesAsync(conn);
+        }
+        catch (Exception ex)
+        {
+            Message = ex.Message;
+            IsError = true;
+        }
+    }
+
+    private void ClearForm()
+    {
+        SelectedInventoryItemId = 0;
+        FromInventoryLocationId = 0;
+        ToInventoryLocationId = 0;
+        TransferQty = 0;
+        ReferenceType = "TRANSFER";
+        ReferenceId = null;
+        Notes = "";
+        Balances = new();
+        Message = "";
+        IsError = false;
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private string GetMessageClass()
+    {
+        return IsError
+            ? "inv-transfer-message error"
+            : "inv-transfer-message success";
+    }
+
+    private static string FormatQty(decimal value)
+    {
+        return value.ToString("N4");
+    }
+
+    private sealed class InventoryTransferItemOption
+    {
+        public long InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public string? DisplayName { get; set; }
+    }
+
+    private sealed class InventoryTransferLocationOption
+    {
+        public long InventoryLocationId { get; set; }
+        public string? LocationCode { get; set; }
+        public string? LocationName { get; set; }
+        public string? DisplayName { get; set; }
+    }
+
+    private sealed class InventoryTransferBalanceRow
+    {
+        public long InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public long InventoryLocationId { get; set; }
+        public string? LocationCode { get; set; }
+        public string? LocationName { get; set; }
+        public decimal OnHandQty { get; set; }
+        public decimal AllocatedQty { get; set; }
+        public decimal AvailableQty { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+
+    private sealed class InventoryTransferResult
+    {
+        public long InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public long FromInventoryLocationId { get; set; }
+        public string? FromLocationCode { get; set; }
+        public long ToInventoryLocationId { get; set; }
+        public string? ToLocationCode { get; set; }
+        public decimal QuantityTransferred { get; set; }
+    }
+}
