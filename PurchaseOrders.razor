@@ -1,0 +1,185 @@
+@page "/purchaseorders"
+@rendermode InteractiveServer
+
+@inject PurchaseOrderService PurchaseOrderService
+@inject NavigationManager Navigation
+
+<PageTitle>Purchase Orders</PageTitle>
+
+<h1 class="mb-4">Purchase Orders</h1>
+
+<div class="mb-3 d-flex gap-2">
+
+    <input class="form-control w-25 erp-header-field"
+           placeholder="Search purchase orders..."
+           @bind="SearchText" />
+
+    <button class="btn btn-primary"
+            @onclick="LoadPurchaseOrders">
+        Search
+    </button>
+
+    <button class="btn btn-success"
+            @onclick="CreateNewPurchaseOrder">
+        New Purchase Order
+    </button>
+
+</div>
+
+@if (PurchaseOrderRows.Count == 0)
+{
+    <p>No purchase orders found.</p>
+}
+else
+{
+    <table class="table table-striped table-hover">
+        <thead>
+            <tr>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.PurchaseOrderNumber))">PO Number</th>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.VendorName))">Vendor</th>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.OrderDate))">Order Date</th>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.ExpectedDate))">Expected Date</th>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.Status))">Status</th>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.TotalOrderedQty))">Ordered</th>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.TotalReceivedQty))">Received</th>
+                <th style="cursor:pointer" @onclick="() => SortBy(nameof(PurchaseOrderListDto.TotalOutstandingQty))">Outstanding</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var po in SortedPurchaseOrderRows)
+            {
+                <tr>
+                    <td>@po.PurchaseOrderNumber</td>
+                    <td>@po.VendorName</td>
+                    <td>@po.OrderDate?.ToString("MM/dd/yyyy")</td>
+                    <td>@po.ExpectedDate?.ToString("MM/dd/yyyy")</td>
+                    <td>
+                        <span class="@GetPurchaseOrderStatusPillClass(po.Status)">@po.Status</span>
+                    </td>
+                    <td>@po.TotalOrderedQty.ToString("0.##")</td>
+                    <td>@po.TotalReceivedQty.ToString("0.##")</td>
+                    <td>@po.TotalOutstandingQty.ToString("0.##")</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary"
+                                @onclick="() => OpenPurchaseOrder(po.PurchaseOrderHeaderId)">
+                            Open
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<PurchaseOrderListDto> PurchaseOrderRows = new();
+
+    private IEnumerable<PurchaseOrderListDto> SortedPurchaseOrderRows =>
+        ApplySorting(PurchaseOrderRows);
+
+    private string? SearchText;
+
+    private string SortColumn = nameof(PurchaseOrderListDto.PurchaseOrderHeaderId);
+
+    private bool SortAscending = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPurchaseOrders();
+    }
+
+    private async Task LoadPurchaseOrders()
+    {
+        PurchaseOrderRows =
+            await PurchaseOrderService.GetPurchaseOrdersAsync(SearchText);
+    }
+
+    private void CreateNewPurchaseOrder()
+    {
+        Navigation.NavigateTo("/purchaseorders/new");
+    }
+
+    private void OpenPurchaseOrder(long id)
+    {
+        Navigation.NavigateTo($"/purchaseorders/{id}");
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+    }
+
+    private IEnumerable<PurchaseOrderListDto> ApplySorting(IEnumerable<PurchaseOrderListDto> query)
+    {
+        return (SortColumn, SortAscending) switch
+        {
+            (nameof(PurchaseOrderListDto.PurchaseOrderNumber), true) => query.OrderBy(x => x.PurchaseOrderNumber),
+            (nameof(PurchaseOrderListDto.PurchaseOrderNumber), false) => query.OrderByDescending(x => x.PurchaseOrderNumber),
+
+            (nameof(PurchaseOrderListDto.VendorName), true) => query.OrderBy(x => x.VendorName),
+            (nameof(PurchaseOrderListDto.VendorName), false) => query.OrderByDescending(x => x.VendorName),
+
+            (nameof(PurchaseOrderListDto.OrderDate), true) => query.OrderBy(x => x.OrderDate),
+            (nameof(PurchaseOrderListDto.OrderDate), false) => query.OrderByDescending(x => x.OrderDate),
+
+            (nameof(PurchaseOrderListDto.ExpectedDate), true) => query.OrderBy(x => x.ExpectedDate),
+            (nameof(PurchaseOrderListDto.ExpectedDate), false) => query.OrderByDescending(x => x.ExpectedDate),
+
+            (nameof(PurchaseOrderListDto.Status), true) => query.OrderBy(x => x.Status),
+            (nameof(PurchaseOrderListDto.Status), false) => query.OrderByDescending(x => x.Status),
+
+            (nameof(PurchaseOrderListDto.TotalOrderedQty), true) => query.OrderBy(x => x.TotalOrderedQty),
+            (nameof(PurchaseOrderListDto.TotalOrderedQty), false) => query.OrderByDescending(x => x.TotalOrderedQty),
+
+            (nameof(PurchaseOrderListDto.TotalReceivedQty), true) => query.OrderBy(x => x.TotalReceivedQty),
+            (nameof(PurchaseOrderListDto.TotalReceivedQty), false) => query.OrderByDescending(x => x.TotalReceivedQty),
+
+            (nameof(PurchaseOrderListDto.TotalOutstandingQty), true) => query.OrderBy(x => x.TotalOutstandingQty),
+            (nameof(PurchaseOrderListDto.TotalOutstandingQty), false) => query.OrderByDescending(x => x.TotalOutstandingQty),
+
+            _ => query.OrderByDescending(x => x.PurchaseOrderHeaderId)
+        };
+    }
+
+    private string GetStatusBadgeClass(string? status)
+    {
+        return status switch
+        {
+            "DRAFT" => "badge bg-secondary",
+            "OPEN" => "badge bg-primary",
+            "PARTIAL" => "badge bg-warning text-dark",
+            "RECEIVED" => "badge bg-success",
+            "CLOSED" => "badge bg-dark",
+            "CANCELLED" => "badge bg-danger",
+            _ => "badge bg-light text-dark"
+        };
+    }
+
+    private static string GetPurchaseOrderStatusPillClass(string? status)
+    {
+        var normalized = (status ?? "").Trim().ToUpperInvariant();
+
+        return normalized switch
+        {
+            "PARTIAL" => "purchase-status-pill purchase-status-partial",
+            "OPEN" => "purchase-status-pill purchase-status-open",
+            "DRAFT" => "purchase-status-pill purchase-status-open",
+            "RECEIVED" => "purchase-status-pill purchase-status-received",
+            "CLOSED" => "purchase-status-pill purchase-status-closed",
+            "COMPLETE" => "purchase-status-pill purchase-status-complete",
+            "CANCELLED" => "purchase-status-pill purchase-status-cancelled",
+            "" => "purchase-status-pill purchase-status-neutral",
+            _ => "purchase-status-pill purchase-status-neutral"
+        };
+    }
+}

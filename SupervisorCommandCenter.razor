@@ -1,0 +1,387 @@
+@page "/production/supervisor"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Supervisor Command Center</PageTitle>
+
+<style>
+    .command-shell {
+        padding: 22px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .command-header {
+        background: linear-gradient(135deg,#111827,#374151);
+        color: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 20px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(190px,1fr));
+        gap: 16px;
+        margin-bottom: 22px;
+    }
+
+    .kpi-card {
+        background: white;
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.08);
+        border-left: 7px solid #0d6efd;
+    }
+
+    .kpi-label {
+        color: #666;
+        font-size: 13px;
+        margin-bottom: 8px;
+    }
+
+    .kpi-value {
+        font-size: 34px;
+        font-weight: 800;
+    }
+
+    .panel-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(460px,1fr));
+        gap: 18px;
+    }
+
+    .panel {
+        background: white;
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    }
+
+    .panel-title {
+        font-size: 22px;
+        font-weight: 800;
+        margin-bottom: 14px;
+    }
+
+    .row-card {
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        padding: 12px;
+        margin-bottom: 10px;
+        background: #fafafa;
+    }
+
+    .row-title {
+        font-weight: 800;
+        font-size: 16px;
+    }
+
+    .row-sub {
+        color: #666;
+        font-size: 13px;
+        margin-top: 4px;
+    }
+
+    .badge {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-size: 12px;
+        font-weight: 700;
+        margin-right: 6px;
+        background: #eef2f7;
+    }
+
+    .danger {
+        background: #dc3545;
+        color: white;
+    }
+
+    .running {
+        background: #198754;
+        color: white;
+    }
+
+    .queued {
+        background: #0d6efd;
+        color: white;
+    }
+</style>
+
+<div class="command-shell">
+
+    <div class="command-header">
+        <div style="font-size:14px; opacity:.85;">MES Supervisor Layer</div>
+        <div style="font-size:38px; font-weight:800;">🎛 Supervisor Command Center</div>
+        <div style="margin-top:8px;">
+            Live production oversight, bottlenecks, labor activity, overdue work, and department status.
+        </div>
+        <div style="margin-top:10px; font-size:13px; opacity:.85;">
+            Last Refresh: @LastRefresh.ToString("MM/dd/yyyy") | Auto Refresh: Every @RefreshSeconds seconds
+        </div>
+    </div>
+
+    @if (Metrics is not null)
+    {
+        <div class="kpi-grid">
+
+            <div class="kpi-card">
+                <div class="kpi-label">Total Routing Steps</div>
+                <div class="kpi-value">@Metrics.TotalRoutingSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#0d6efd;">
+                <div class="kpi-label">Queued</div>
+                <div class="kpi-value">@Metrics.QueuedSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#198754;">
+                <div class="kpi-label">Running</div>
+                <div class="kpi-value">@Metrics.RunningSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#dc3545;">
+                <div class="kpi-label">Overdue</div>
+                <div class="kpi-value">@Metrics.OverdueSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#6610f2;">
+                <div class="kpi-label">Active Operators</div>
+                <div class="kpi-value">@Metrics.ActiveOperators</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#fd7e14;">
+                <div class="kpi-label">Avg Labor Minutes</div>
+                <div class="kpi-value">@Metrics.AvgLaborMinutes.ToString("N1")</div>
+            </div>
+
+        </div>
+    }
+
+    <div style="margin-bottom:18px;">
+        <button @onclick="LoadAsync">Refresh Now</button>
+    </div>
+
+    <div class="panel-grid">
+
+        <div class="panel">
+            <div class="panel-title">🚨 Overdue / Aging Work</div>
+
+            @foreach (var row in Rows.Where(x => x.IsOverdue).OrderByDescending(x => x.AgeMinutes).Take(15))
+            {
+                <div class="row-card">
+                    <div class="row-title">@row.ProductionOrderNumber - Line @row.LineNo</div>
+                    <div class="row-sub">@row.DepartmentName | @row.ProductName</div>
+                    <div style="margin-top:8px;">
+                        <span class="badge danger">OVERDUE</span>
+                        <span class="badge">@row.AgeMinutes min</span>
+                        <span class="badge">@row.StatusDisplay</span>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">🏃 Running Jobs</div>
+
+            @foreach (var row in Rows.Where(x => x.Status == "IN_PROGRESS").OrderByDescending(x => x.ActiveLaborMinutes ?? 0).Take(15))
+            {
+                <div class="row-card">
+                    <div class="row-title">@row.ProductionOrderNumber - Line @row.LineNo</div>
+                    <div class="row-sub">@row.DepartmentName | @row.ProductName</div>
+                    <div style="margin-top:8px;">
+                        <span class="badge running">RUNNING</span>
+                        <span class="badge">@row.OperatorName</span>
+                        <span class="badge">@((row.ActiveLaborMinutes ?? 0).ToString("N1")) min labor</span>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">🏭 Department Bottlenecks</div>
+
+            @foreach (var dept in Rows
+                .Where(x => x.Status != "COMPLETE" && x.Status != "CANCELLED")
+                .GroupBy(x => x.DepartmentName)
+                .Select(g => new DepartmentSummary
+                {
+                    DepartmentName = g.Key,
+                    OpenCount = g.Count(),
+                    RunningCount = g.Count(x => x.Status == "IN_PROGRESS"),
+                    OverdueCount = g.Count(x => x.IsOverdue),
+                    AvgAgeMinutes = g.Any() ? g.Average(x => x.AgeMinutes) : 0
+                })
+                .OrderByDescending(x => x.OpenCount)
+                .ThenByDescending(x => x.OverdueCount))
+            {
+                <div class="row-card">
+                    <div class="row-title">@dept.DepartmentName</div>
+                    <div style="margin-top:8px;">
+                        <span class="badge queued">Open: @dept.OpenCount</span>
+                        <span class="badge running">Running: @dept.RunningCount</span>
+                        <span class="badge danger">Overdue: @dept.OverdueCount</span>
+                        <span class="badge">Avg Age: @dept.AvgAgeMinutes.ToString("N0") min</span>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">👷 Operator Activity</div>
+
+            @foreach (var op in Rows
+                .Where(x => !string.IsNullOrWhiteSpace(x.OperatorName))
+                .GroupBy(x => x.OperatorName)
+                .Select(g => new OperatorSummary
+                {
+                    OperatorName = g.Key,
+                    RunningCount = g.Count(x => x.Status == "IN_PROGRESS"),
+                    TotalLaborMinutes = g.Sum(x => x.ActiveLaborMinutes ?? 0)
+                })
+                .OrderByDescending(x => x.RunningCount)
+                .ThenByDescending(x => x.TotalLaborMinutes))
+            {
+                <div class="row-card">
+                    <div class="row-title">@op.OperatorName</div>
+                    <div style="margin-top:8px;">
+                        <span class="badge running">Running: @op.RunningCount</span>
+                        <span class="badge">Labor: @op.TotalLaborMinutes.ToString("N1") min</span>
+                    </div>
+                </div>
+            }
+        </div>
+
+    </div>
+
+</div>
+
+@code {
+    private SupervisorMetrics? Metrics;
+    private List<DispatchRow> Rows = new();
+
+    private DateTime LastRefresh = DateTime.Now;
+    private int RefreshSeconds = 15;
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn = new SqlConnection(Config.GetConnectionString("ERP"));
+
+        Metrics =
+            await conn.QueryFirstOrDefaultAsync<SupervisorMetrics>(
+                "SELECT * FROM dbo.vw_ProductionSupervisorMetrics");
+
+        var rows =
+            await conn.QueryAsync<DispatchRow>(
+                @"
+SELECT *
+FROM dbo.vw_ProductionDispatchBoard
+ORDER BY
+    DepartmentCode,
+    SequenceNo
+");
+
+        Rows = rows.ToList();
+        LastRefresh = DateTime.Now;
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class SupervisorMetrics
+    {
+        public int TotalRoutingSteps { get; set; }
+        public int QueuedSteps { get; set; }
+        public int RunningSteps { get; set; }
+        public int HoldSteps { get; set; }
+        public int CompletedSteps { get; set; }
+        public int OverdueSteps { get; set; }
+        public int ActiveOperators { get; set; }
+        public int ActiveDepartments { get; set; }
+        public decimal AvgLaborMinutes { get; set; }
+    }
+
+    private sealed class DepartmentSummary
+    {
+        public string DepartmentName { get; set; } = "";
+        public int OpenCount { get; set; }
+        public int RunningCount { get; set; }
+        public int OverdueCount { get; set; }
+        public double AvgAgeMinutes { get; set; }
+    }
+
+    private sealed class OperatorSummary
+    {
+        public string OperatorName { get; set; } = "";
+        public int RunningCount { get; set; }
+        public decimal TotalLaborMinutes { get; set; }
+    }
+
+    private sealed class DispatchRow
+    {
+        public long RoutingId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public string ProductionOrderNumber { get; set; } = "";
+        public long ProductionOrderLineId { get; set; }
+        public int LineNo { get; set; }
+
+        public string CustomerName { get; set; } = "";
+
+        public string ProductName { get; set; } = "";
+        public string Brand { get; set; } = "";
+        public string ProductType { get; set; } = "";
+
+        public int SequenceNo { get; set; }
+
+        public string DepartmentCode { get; set; } = "";
+        public string DepartmentName { get; set; } = "";
+
+        public string Status { get; set; } = "";
+        public string StatusDisplay { get; set; } = "";
+
+        public DateTime? StartedAt { get; set; }
+        public DateTime? CompletedAt { get; set; }
+
+        public int AgeMinutes { get; set; }
+
+        public string OperatorCode { get; set; } = "";
+        public string OperatorName { get; set; } = "";
+
+        public DateTime? LaborStartedAt { get; set; }
+
+        public decimal? ActiveLaborMinutes { get; set; }
+
+        public bool IsOverdue { get; set; }
+        public bool IsRunning { get; set; }
+    }
+}

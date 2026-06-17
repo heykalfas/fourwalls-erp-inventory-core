@@ -1,0 +1,3399 @@
+<style>
+    /* QUOTE_PRODUCT_GRID_NO_BUBBLES_FINAL */
+
+    /* Product Detail grid controls: no bubbles, no pill dropdowns, no rounded field boxes. */
+    .quote-product-grid input:not([type="checkbox"]):not([type="radio"]),
+    .quote-product-grid select,
+    .quote-product-grid textarea {
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        color: #243447 !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        min-height: 20px !important;
+        height: 20px !important;
+        padding: 1px 4px !important;
+        box-shadow: none !important;
+        outline: none !important;
+        appearance: auto !important;
+        -webkit-appearance: auto !important;
+    }
+
+    .quote-product-grid input:not([type="checkbox"]):not([type="radio"]):focus,
+    .quote-product-grid select:focus,
+    .quote-product-grid textarea:focus {
+        background: #ffffff !important;
+        box-shadow: inset 0 0 0 1px #6e9dbb !important;
+    }
+
+    .quote-product-grid input[type="checkbox"],
+    .quote-product-grid input[type="radio"] {
+        border-radius: 3px !important;
+        min-height: auto !important;
+        height: auto !important;
+        padding: initial !important;
+        box-shadow: none !important;
+    }
+
+    /* Normal grid buttons should be flat, except the final Remove action. */
+    .quote-product-grid button {
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        color: #24506b !important;
+        font-weight: 700 !important;
+        font-size: 12px !important;
+        min-height: 20px !important;
+        padding: 1px 4px !important;
+        box-shadow: none !important;
+    }
+
+    .quote-product-grid td:last-child button {
+        border: 1px solid #a8bdcc !important;
+        border-radius: 999px !important;
+        background: #ffffff !important;
+        color: #24506b !important;
+        font-weight: 800 !important;
+        font-size: 12px !important;
+        min-height: 26px !important;
+        height: auto !important;
+        padding: 5px 12px !important;
+        box-shadow: none !important;
+    }
+
+    /* Top quote header fields stay pilled. */
+    .quote-header input:not([type="checkbox"]):not([type="radio"]),
+    .quote-header select,
+    .quote-main-header input:not([type="checkbox"]):not([type="radio"]),
+    .quote-main-header select {
+        border: 1px solid #b8c7d3 !important;
+        border-radius: 999px !important;
+        background-color: #ffffff !important;
+        color: #243447 !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        min-height: 32px !important;
+        height: 32px !important;
+        padding: 6px 12px !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+</style>
+<style>
+    /* QUOTE_WORKSPACE_HEADER_PILL_GRID_FLAT_FINAL */
+
+    /*
+       Final intended behavior:
+       - Header/top quote fields are pilled.
+       - Product Detail grid controls are flat/open, including dropdowns.
+       - Remove action stays pill-shaped.
+       - Quote Notes is a rounded rectangle.
+    */
+
+    /* Top-level non-table quote fields: pill-shaped. */
+    input:not([type="checkbox"]):not([type="radio"]),
+    select {
+        border: 1px solid #b8c7d3 !important;
+        border-radius: 999px !important;
+        background-color: #ffffff !important;
+        color: #243447 !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        min-height: 32px !important;
+        height: 32px !important;
+        padding: 6px 12px !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]):focus,
+    select:focus {
+        border-color: #6e9dbb !important;
+        box-shadow: 0 0 0 3px rgba(110, 157, 187, 0.16) !important;
+    }
+
+    /* Product Detail grid/table controls: flat/open, no bubbles or field boxes. */
+    table input:not([type="checkbox"]):not([type="radio"]),
+    table select,
+    table textarea,
+    .product-detail input:not([type="checkbox"]):not([type="radio"]),
+    .product-detail select,
+    .product-detail textarea {
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        color: #243447 !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        min-height: 20px !important;
+        height: 20px !important;
+        padding: 1px 4px !important;
+        box-shadow: none !important;
+        outline: none !important;
+        appearance: auto !important;
+        -webkit-appearance: auto !important;
+    }
+
+    table input:not([type="checkbox"]):not([type="radio"]):focus,
+    table select:focus,
+    table textarea:focus,
+    .product-detail input:not([type="checkbox"]):not([type="radio"]):focus,
+    .product-detail select:focus,
+    .product-detail textarea:focus {
+        background: #ffffff !important;
+        box-shadow: inset 0 0 0 1px #6e9dbb !important;
+    }
+
+    /* Grid checkboxes/radios stay normal. */
+    table input[type="checkbox"],
+    table input[type="radio"],
+    .product-detail input[type="checkbox"],
+    .product-detail input[type="radio"] {
+        border-radius: 3px !important;
+        min-height: auto !important;
+        height: auto !important;
+        padding: initial !important;
+        box-shadow: none !important;
+    }
+
+    /* Grid buttons are flat by default so line/minus controls do not become bubbles. */
+    table button,
+    .product-detail button {
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        color: #24506b !important;
+        font-weight: 700 !important;
+        font-size: 12px !important;
+        min-height: 20px !important;
+        padding: 1px 4px !important;
+        box-shadow: none !important;
+    }
+
+    /* Product grid last-column action, Remove, stays pill-shaped. */
+    table td:last-child button,
+    .product-detail td:last-child button {
+        border: 1px solid #a8bdcc !important;
+        border-radius: 999px !important;
+        background: #ffffff !important;
+        color: #24506b !important;
+        font-weight: 800 !important;
+        font-size: 12px !important;
+        min-height: 26px !important;
+        height: auto !important;
+        padding: 5px 12px !important;
+        box-shadow: none !important;
+    }
+
+    table td:last-child button:hover:not(:disabled),
+    .product-detail td:last-child button:hover:not(:disabled) {
+        background: #eaf4fb !important;
+        border-color: #6e9dbb !important;
+        color: #1e4f6c !important;
+    }
+
+    /* Quote Notes should be a rounded rectangle, not a pill. */
+    textarea,
+    .quote-notes textarea {
+        border: 1px solid #b8c7d3 !important;
+        border-radius: 8px !important;
+        background-color: #ffffff !important;
+        color: #243447 !important;
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        min-height: 70px !important;
+        height: auto !important;
+        padding: 8px 10px !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+</style>
+<style>
+    .spreadsheet-quote-workspace table input:not([type="checkbox"]):not([type="radio"]),
+    .spreadsheet-quote-workspace table select,
+    .spreadsheet-quote-workspace table textarea {
+        border-radius: 3px !important;
+        min-height: 24px !important;
+        padding: 3px 6px !important;
+        box-shadow: none !important;
+    }
+
+    .spreadsheet-quote-workspace .product-detail input:not([type="checkbox"]):not([type="radio"]),
+    .spreadsheet-quote-workspace .product-detail select {
+        border-radius: 3px !important;
+    }
+
+    .spreadsheet-quote-workspace textarea {
+        border-radius: 8px !important;
+    }
+</style>
+@page "/quotes/spreadsheet-workspace"
+@page "/quotes/spreadsheet-workspace/{QuoteId:long}"
+@rendermode InteractiveServer
+
+@using Dapper
+@using System.Data
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>@GetWorkspaceTitle()</PageTitle>
+
+<style>
+    .quote-grid-fit {
+        width: 100%;
+        table-layout: fixed;
+        font-size: 11px;
+        border-collapse: collapse;
+    }
+
+    .quote-grid-fit th {
+        padding: 4px 6px;
+        font-size: 11px;
+        white-space: nowrap;
+        line-height: 1.15;
+        vertical-align: middle;
+    }
+
+    /* Header row columns - fixed widths that keep everything on one page */
+    .quote-grid-fit th:nth-child(1)  { width: 28px;  }  /* Line */
+    .quote-grid-fit th:nth-child(2)  { width: 80px;  }  /* Description */
+    .quote-grid-fit th:nth-child(3)  { width: 70px;  }  /* Brand */
+    .quote-grid-fit th:nth-child(4)  { width: 90px;  }  /* Design */
+    .quote-grid-fit th:nth-child(5)  { width: 145px; }  /* Design Name */
+    .quote-grid-fit th:nth-child(6)  { width: 75px;  }  /* Product Type */
+    .quote-grid-fit th:nth-child(7)  { width: 70px;  }  /* Substrate */
+    .quote-grid-fit th:nth-child(8)  { width: 62px;  }  /* Sell UOM */
+    .quote-grid-fit th:nth-child(9)  { width: 75px;  }  /* Ink */
+    .quote-grid-fit th:nth-child(10) { width: 62px;  }  /* Coating */
+    .quote-grid-fit th:nth-child(11) { width: 55px;  }  /* Surface */
+    .quote-grid-fit th:nth-child(12) { width: 46px;  }  /* Qty */
+    .quote-grid-fit th:nth-child(13) { width: 50px;  }  /* Width */
+    .quote-grid-fit th:nth-child(14) { width: 50px;  }  /* Height */
+    .quote-grid-fit th:nth-child(15) { width: 48px;  }  /* SqFt */
+    .quote-grid-fit th:nth-child(16) { width: 56px;  }  /* Base $/SqFt */
+    .quote-grid-fit th:nth-child(17) { width: 56px;  }  /* Base Price */
+    .quote-grid-fit th:nth-child(18) { width: 22px;  }  /* Rush */
+    .quote-grid-fit th:nth-child(19) { width: 32px;  }  /* Design Svc */
+    .quote-grid-fit th:nth-child(20) { width: 38px;  }  /* Color Match */
+    .quote-grid-fit th:nth-child(21) { width: 26px;  }  /* Strike */
+    .quote-grid-fit th:nth-child(22) { width: 68px;  }  /* Parts */
+
+
+    /* Data rows: standard fixed height, vertically centered, text wraps within */
+    .quote-grid-fit td {
+        height: 48px;
+        max-height: 48px;
+        vertical-align: middle;
+        text-align: center;
+        white-space: normal;
+        word-break: break-word;
+        overflow: hidden;
+        padding: 2px;
+    }
+
+    /* Inputs and selects fill column, wrap text, stay centered */
+    .quote-grid-fit input,
+    .quote-grid-fit select {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        font-size: 11px;
+        padding: 2px 3px;
+        box-sizing: border-box;
+        white-space: normal;
+        word-break: break-word;
+        height: 100%;
+        max-height: 44px;
+        line-height: 1.3;
+        text-align: center;
+        text-align-last: center;
+    }
+
+    .quote-grid-fit input[type="number"] {
+        width: 100%;
+        text-align: center;
+    }
+
+    .quote-grid-fit input[type="checkbox"] {
+        width: 18px;
+        min-width: 18px;
+        height: 18px;
+        margin: 0 auto;
+        display: block;
+    }
+
+    .quote-text-short  { max-width: 100%; }
+    .quote-text-medium { max-width: 100%; }
+    .quote-text-long   { max-width: 100%; }
+    .quote-select-short  { max-width: 100%; }
+    .quote-select-medium { max-width: 100%; }
+    .quote-select-long   { max-width: 100%; }
+
+    .quote-notes {
+        width: 100%;
+        height: 95px;
+        margin-top: 8px;
+    }
+
+    .wrap-input {
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.2;
+    }
+
+    /* Design Name: readonly text that wraps freely within its cell */
+    .design-name-cell {
+        font-size: 11px;
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.3;
+        padding: 2px 3px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    /* Collapsed detail row - attached sub-row per line */
+    .detail-sub-row td {
+        background: #f0f7f2;
+        border-bottom: 2px solid #9ab9a5;
+        padding: 4px 8px;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .detail-sub-row.collapsed {
+        display: none;
+    }
+
+    .detail-sub-inner {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: nowrap;
+        font-size: 11px;
+    }
+
+    .detail-sub-field {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+    }
+
+    .detail-sub-field label {
+        font-weight: 600;
+        color: #3a5a40;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+
+    .detail-sub-field input {
+        width: auto !important;
+        height: 22px !important;
+        max-height: 22px !important;
+        font-size: 11px;
+        padding: 2px 5px;
+        text-align: right;
+    }
+
+    .detail-sub-field textarea.notes-input {
+        flex: 1;
+        width: 100% !important;
+        min-width: 120px;
+        height: 22px;
+        min-height: 22px;
+        max-height: 120px;
+        resize: none;
+        overflow: hidden;
+        text-align: left;
+        font-size: 11px;
+        padding: 2px 5px;
+        box-sizing: border-box;
+        line-height: 1.4;
+        font-family: inherit;
+        vertical-align: top;
+        display: block;
+    }
+
+    .detail-sub-field .risk-badge {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 1px 7px;
+        border-radius: 3px;
+    }
+
+    .risk-badge.HIGH   { background: #fdd; color: #900; }
+    .risk-badge.MEDIUM { background: #ffd; color: #760; }
+    .risk-badge.NORMAL { background: #dfd; color: #060; }
+
+    .toggle-detail-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        font-size: 12px;
+        padding: 0 2px;
+        line-height: 1;
+        color: #3a5a40;
+    }
+
+    .detail-sub-row td {
+        vertical-align: middle;
+    }
+
+    .parts-grid {
+        width: 100%;
+        table-layout: fixed;
+        font-size: 11px;
+        border-collapse: collapse;
+        margin-bottom: 12px;
+    }
+
+    .parts-grid th {
+        padding: 5px 6px;
+        text-align: left;
+        white-space: nowrap;
+    }
+
+    .parts-grid td {
+        padding: 3px;
+        vertical-align: middle;
+    }
+
+    .parts-grid input {
+        width: 100%;
+        box-sizing: border-box;
+        font-size: 11px;
+        padding: 3px 4px;
+    }
+
+    .parts-parent-row td {
+        background: #dff3e6;
+        font-weight: 700;
+        border-top: 1px solid #9ab9a5;
+    }
+
+    .quote-workflow-banner {
+        margin: 8px 0;
+        padding: 10px 12px;
+        border-radius: 6px;
+        border: 1px solid #9ec5fe;
+        background: #e7f1ff;
+        color: #084298;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+        font-weight: 600;
+    }
+
+    .quote-workflow-banner.revision-required {
+        border-color: #f5c2c7;
+        background: #f8d7da;
+        color: #842029;
+    }
+
+    .quote-workflow-banner.ready-update {
+        border-color: #badbcc;
+        background: #d1e7dd;
+        color: #0f5132;
+    }
+
+    .quote-workflow-actions {
+        display: flex;
+        gap: 8px;
+        white-space: nowrap;
+    }
+</style>
+
+<div class="erp-shell">
+
+    <div class="erp-header">
+        @GetWorkspaceTitle()
+    </div>
+
+    @if (QuoteValidationMessages.Any())
+    {
+        <div class="quote-validation-panel">
+            <strong>Please complete the required quote fields:</strong>
+            <ul>
+                @foreach (var message in QuoteValidationMessages)
+                {
+                    <li>@message</li>
+                }
+            </ul>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(SaveMessage))
+    {
+        <div class="erp-message erp-message-success">@SaveMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="erp-message erp-message-danger">@ErrorMessage</div>
+    }
+
+    <div class="erp-subheader quote-header-two-row">
+        <div class="erp-field-box">Quote / Quote / Estimate # <input class="erp-header-field" @bind="Header.EstimateNumber" @bind:event="oninput" /></div>
+
+        <div class="erp-field-box">
+            Customer
+            <select class="erp-header-field" @bind="Header.CustomerName">
+                <option value="">Select customer...</option>
+                @foreach (var customerName in CustomerOptions)
+                {
+                    <option value="@customerName">@customerName</option>
+                }
+            </select>
+        </div>
+
+        <div class="erp-field-box">
+            State
+            <select class="erp-header-field" @bind="Header.State">
+                <option value="">Select state...</option>
+                @foreach (var state in StateOptions)
+                {
+                    <option value="@state.Abbreviation">@state.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="erp-field-box">
+            Estimator
+            <select class="erp-header-field" @bind="Header.Estimator" @bind:after="SyncEstimatorToSalesRep">
+                <option value="">Select estimator...</option>
+                @foreach (var estimatorName in EstimatorOptions)
+                {
+                    <option value="@estimatorName">@estimatorName</option>
+                }
+            </select>
+        </div>
+
+        <div class="erp-field-box">Sales Rep <input class="erp-header-field" @bind="Header.SalesRep" @bind:event="oninput" /></div>
+
+        <div class="erp-field-box">Project Name <input class="erp-header-field" @bind="Header.ProjectName" @bind:event="oninput" /></div>
+        <div class="erp-field-box">Quote Date <input class="erp-header-field" type="date" @bind="Header.QuoteDate" /></div>
+        <div class="erp-field-box">Freight <input class="erp-header-field" type="number" @bind="Header.Freight" @bind:event="oninput" @bind:after="Recalculate" /></div>
+        <div class="erp-field-box">Tax % <input class="erp-header-field" type="number" @bind="Header.TaxPercent" @bind:event="oninput" @bind:after="Recalculate" /></div>
+        <div class="erp-field-box">Status <input class="erp-header-field" @bind="Header.Status" @bind:event="oninput" /></div>
+    </div>
+
+    <div class="erp-toolbar">
+        <button @onclick="NewQuote">New Quote</button>
+        <button @onclick="AddDetailLine">Add Line</button>
+        <button @onclick="DuplicateLastDetailLine">Duplicate Line</button>
+        <button @onclick="Recalculate">Recalculate</button>
+        <button class="erp-btn-primary" @onclick="SaveQuoteAsync">Save Quote</button>
+        <button class="erp-btn-purple" @onclick="PrintQuote" disabled="@(CurrentSpreadsheetQuoteId == 0)">Print Quote</button>
+        <button class="erp-btn-success" @onclick="ApplyCustomerPO" disabled="@(CurrentSpreadsheetQuoteId == 0)">
+            Apply Customer PO
+        </button>
+    </div>
+
+    @if (LinkedSalesOrder is not null)
+    {
+        <div class="quote-workflow-banner @(LinkedSalesOrder.ProductionOrderId.HasValue ? "revision-required" : "ready-update")">
+            <div>
+                <div>
+                    Linked Sales Order:
+                    <strong>@LinkedSalesOrder.SalesOrderNumber</strong>
+                    (@LinkedSalesOrder.SalesOrderStatus)
+                </div>
+
+                @if (LinkedSalesOrder.ProductionOrderId.HasValue)
+                {
+                    <div>
+                        Released to Production:
+                        <strong>@LinkedSalesOrder.ProductionOrderNumber</strong>
+                        (@LinkedSalesOrder.ProductionStatus)
+                    </div>
+                    @if (RevisionSummary?.HasPendingRevision == true)
+                    {
+                        <div>
+                            Pending revision already exists:
+                            <strong>Revision #@RevisionSummary.PendingRevisionNo</strong>.
+                            Review, approve, apply, or reject it before creating another revision.
+                        </div>
+                    }
+                    else if (HasPendingRevisionChanges)
+                    {
+                        <div>
+                            Pending saved quote changes detected: <strong>@PendingRevisionChangeCount</strong>. Create a revision/change order before applying changes.
+                        </div>
+                    }
+                    else if (RevisionSummary?.LastRevisionStatus == "APPLIED")
+                    {
+                        <div>
+                            Last applied revision:
+                            <strong>Revision #@RevisionSummary.LastRevisionNo</strong>
+                            @if (RevisionSummary.LastAppliedAt.HasValue)
+                            {
+                                <span>&nbsp;on @RevisionSummary.LastAppliedAt.Value.ToString("MM/dd/yyyy")</span>
+                            }
+                        </div>
+                        <div>
+                            No saved quote changes are currently pending.
+                        </div>
+                    }
+                    else if (RevisionSummary?.LastSalesOrderRevisionId is not null)
+                    {
+                        <div>
+                            Last revision:
+                            <strong>Revision #@RevisionSummary.LastRevisionNo</strong>
+                            (@RevisionSummary.LastRevisionStatus)
+                        </div>
+                        <div>
+                            No saved quote changes are currently pending. Save a quote change to create a revision/change order.
+                        </div>
+                    }
+                    else
+                    {
+                        <div>
+                            No saved quote changes are currently pending. Save a quote change to create a revision/change order.
+                        </div>
+                    }
+
+                    <div>
+                        Changes require a revision/change order. The released Sales Order will not be overwritten.
+                    </div>
+                }
+                else
+                {
+                    <div>
+                        This Sales Order has not been released to Production. Quote changes can be synced with audit.
+                    </div>
+                }
+            </div>
+
+            <div class="quote-workflow-actions">
+                <button type="button" @onclick="OpenLinkedSalesOrder">
+                    Open Sales Order
+                </button>
+
+                @if (RevisionSummary?.HasPendingRevision != true && RevisionSummary?.LastSalesOrderRevisionId is not null)
+                {
+                    <button type="button" @onclick="OpenLastRevision">
+                        View Last Revision
+                    </button>
+                }
+
+                @if (LinkedSalesOrder.ProductionOrderId.HasValue)
+                {
+                    @if (PendingRevision?.HasPendingRevision == true)
+                    {
+                        <button type="button" @onclick="OpenPendingRevision">
+                            View Revision
+                        </button>
+                    }
+
+                    @if (PendingRevision?.HasPendingRevision == true)
+                    {
+                    }
+
+                    <button type="button"
+                            @onclick="CreateRevisionAsync"
+                            disabled="@(!HasPendingRevisionChanges || PendingRevision?.HasPendingRevision == true)"
+                            title="@GetCreateRevisionTitle()">
+                        Create Revision
+                    </button>
+                }
+                else
+                {
+                    <button type="button" @onclick="UpdateLinkedSalesOrderAsync">
+                        Update Sales Order
+                    </button>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="erp-section-title">Product Detail</div>
+
+    <div class="erp-grid-wrap">
+        <table class="erp-grid quote-grid-fit quote-product-grid quote-product-grid-flat">
+<thead>
+                <tr>
+                    <th>Line</th>
+                    <th>Description</th>
+                    <th>Brand</th>
+                    <th>Design</th>
+                    <th>Design Name</th>
+                    <th>Product Type</th>
+                    <th>Substrate</th>
+                    <th>Sell UOM</th>
+                    <th>Ink</th>
+                    <th>Coating</th>
+                    <th>Surface</th>
+                    <th>Qty</th>
+                    <th>Width</th>
+                    <th>Height</th>
+                    <th>SqFt</th>
+                    <th>Base $/SqFt</th>
+                    <th>Base Price</th>
+                    <th>Rush</th>
+                    <th>Design Svc</th>
+                    <th>Color Match</th>
+                    <th>Strike</th>
+                    <th>Parts</th>
+                    <th style="width:70px;"></th>
+
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in DetailLines)
+                {
+                    <tr>
+                        <td class="erp-locked" style="white-space:nowrap;">
+                            <input value="@row.LineNo" readonly style="width:24px;display:inline-block;" />
+                            <button class="toggle-detail-btn" type="button"
+                                    @onclick="() => ToggleRow(row.LineNo)"
+                                    title="@(CollapsedRows.Contains(row.LineNo) ? "+" : "-") detail">
+                                @(CollapsedRows.Contains(row.LineNo) ? "+" : "-")
+                            </button>
+                        </td>
+
+                        <td class="erp-editable"><input class="wrap-input quote-text-medium" @bind="row.Description" /></td>
+
+                        <td class="erp-editable">
+                            <select class="quote-select-medium" @bind="row.BrandOptionId"
+                                    @bind:after="() => BrandChangedAsync(row)">
+                                <option value=""></option>
+                                @foreach (var brand in BrandOptions)
+                                {
+                                    <option value="@brand.BrandOptionId">@brand.BrandName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <input list="design-list-@row.LineNo"
+                                   class="wrap-input"
+                                   @bind="row.DesignSearchText"
+                                   @bind:event="oninput"
+                                   @bind:after="() => DesignTypedAsync(row)"
+                                   disabled="@(row.BrandOptionId is null)"
+                                   placeholder="Type design..." />
+
+                            <datalist id="design-list-@row.LineNo">
+                                @foreach (var design in GetFilteredDesigns(row))
+                                {
+                                    <option value="@design.DisplayName"></option>
+                                }
+                            </datalist>
+                        </td>
+
+                        <td class="erp-locked">
+                            <div class="design-name-cell">@row.DesignName</div>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select class="quote-select-medium" @bind="row.ProductTypeOptionId"
+                                    @bind:after="() => ProductTypeChangedAsync(row)"
+                                    disabled="@(row.DesignOptionId is null)">
+                                <option value=""></option>
+                                @foreach (var item in row.ProductTypeOptions)
+                                {
+                                    <option value="@item.ProductTypeOptionId">@item.ProductTypeName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select class="quote-select-long" @bind="row.SubstrateName"
+                                    @bind:after="() => SubstrateChangedAsync(row)"
+                                    disabled="@(row.ProductTypeOptionId is null)">
+                                <option value=""></option>
+                                @foreach (var item in row.SubstrateOptions)
+                                {
+                                    <option value="@item.SubstrateName">@item.SubstrateName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select class="quote-select-medium" @bind="row.SellUom"
+                                    @bind:after="() => SellUomChangedAsync(row)"
+                                    disabled="@IsDesignBlank(row)">
+                                <option value=""></option>
+                                @foreach (var item in row.SellUomOptions)
+                                {
+                                    <option value="@item.SellUomName">@item.SellUomName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select class="quote-select-medium"
+                                    @bind="row.InkType"
+                                    @bind:after="() => InkTypeChangedAsync(row)"
+                                    disabled="@(string.IsNullOrWhiteSpace(row.SubstrateName) || string.IsNullOrWhiteSpace(row.SellUom))">
+                                <option value=""></option>
+                                @foreach (var item in row.InkTypeOptions)
+                                {
+                                    <option value="@item.InkTypeName">@item.InkTypeName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select class="quote-select-short"
+                                    @bind="row.Coating"
+                                    @bind:after="() => CoatingChangedAsync(row)"
+                                    disabled="@(string.IsNullOrWhiteSpace(row.SubstrateName) || string.IsNullOrWhiteSpace(row.SellUom) || string.IsNullOrWhiteSpace(row.InkType))">
+                                <option value=""></option>
+                                @foreach (var item in row.CoatingOptions)
+                                {
+                                    <option value="@item.CoatingName">@item.CoatingName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select class="quote-select-short"
+                                    @bind="row.PrintSurface"
+                                    @bind:after="() => PrintSurfaceChangedAsync(row)"
+                                    disabled="@(string.IsNullOrWhiteSpace(row.SubstrateName) || string.IsNullOrWhiteSpace(row.SellUom) || string.IsNullOrWhiteSpace(row.InkType) || string.IsNullOrWhiteSpace(row.Coating))">
+                                <option value=""></option>
+                                @foreach (var item in row.PrintSurfaceOptions)
+                                {
+                                    <option value="@item.PrintSurfaceName">@item.PrintSurfaceName</option>
+                                }
+                            </select>
+                        </td>                        @if (row.PartsFlag)
+
+                        {
+
+                            <td class="erp-locked"><input value="" readonly /></td>
+
+                            <td class="erp-locked"><input value="" readonly /></td>
+
+                            <td class="erp-locked"><input value="" readonly /></td>
+
+                        }
+
+                        else
+
+                        {
+
+                            <td class="erp-editable"><input type="number" @bind="row.TotalQty" @bind:event="oninput" @bind:after="Recalculate" /></td>
+
+                            <td class="erp-editable"><input type="number" @bind="row.WidthIn" @bind:event="oninput" @bind:after="Recalculate" /></td>
+
+                            <td class="erp-editable"><input type="number" @bind="row.HeightIn" @bind:event="oninput" @bind:after="Recalculate" /></td>
+
+                        }
+
+
+                        @if (row.PartsFlag)
+
+                        {
+
+                            <td class="erp-calculated"><input value="" readonly /></td>
+
+                            <td class="erp-calculated"><input value="" readonly /></td>
+
+                            <td class="erp-calculated"><input value="" readonly /></td>
+
+                        }
+
+                        else
+
+                        {
+
+                            <td class="erp-calculated"><input value="@row.SqFt.ToString("N2")" readonly /></td>
+
+                            <td class="erp-calculated"><input value="@row.BasePricePerSqFt.ToString("N2")" readonly /></td>
+
+                            <td class="erp-calculated"><input value="@row.BasePrice.ToString("N2")" readonly /></td>
+
+                        }
+
+                        <td class="erp-editable"><input type="checkbox" @bind="row.RushFlag" @bind:after="Recalculate" disabled="@IsDesignBlank(row)" /></td>
+                        <td class="erp-editable"><input type="checkbox" @bind="row.DesignServiceFlag" @bind:after="Recalculate" disabled="@IsDesignBlank(row)" /></td>
+                        <td class="erp-editable"><input type="checkbox" @bind="row.ColorMatchFlag" @bind:after="Recalculate" disabled="@IsDesignBlank(row)" /></td>
+                        <td class="erp-editable"><input type="checkbox" @bind="row.StrikeFlag" @bind:after="Recalculate" disabled="@IsDesignBlank(row)" /></td>
+
+                        <td class="erp-editable">
+                            <select value="@GetPartsMode(row)" @onchange="(e) => PartsModeChanged(row, e.Value?.ToString())" disabled="@IsDesignBlank(row)">
+                                <option value="Single">Single</option>
+                                <option value="Multiple">Multiple</option>
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <button type="button"
+                                    title="Remove line"
+                                    disabled="@(DetailLines.Count <= 1)"
+                                    @onclick="() => RemoveDetailLine(row)">
+                                Remove
+                            </button>
+                        </td>
+
+                    </tr>
+                    @if (!CollapsedRows.Contains(row.LineNo))
+                    {
+                        <!-- Collapsible detail sub-row -->
+                        <tr class="detail-sub-row">
+                            <td colspan="23">
+                                <div class="detail-sub-inner">
+                                    <div class="detail-sub-field">
+                                        <label>Svc Total</label>
+                                        <input value="@row.ServiceTotal.ToString("C")" readonly />
+                                    </div>
+                                    <div class="detail-sub-field">
+                                        <label>Unit Price</label>
+                                        <input value="@row.UnitPrice.ToString("C")" readonly />
+                                    </div>
+                                    <div class="detail-sub-field">
+                                        <label>Extended</label>
+                                        <input value="@row.ExtendedPrice.ToString("C")" readonly />
+                                    </div>
+                                    <div class="detail-sub-field">
+                                        <label>Promise Risk</label>
+                                        <span class="risk-badge @row.PromiseRisk">@(string.IsNullOrWhiteSpace(row.PromiseRisk) ? "-" : row.PromiseRisk)</span>
+                                    </div>
+                                    <div class="detail-sub-field" style="flex:1; align-items:flex-start;">
+                                        <label style="margin-top:4px;">Notes</label>
+                                        <textarea class="notes-input"
+                                                  @bind="row.Notes"
+                                                  rows="1"
+                                                  placeholder="Add notes..."
+                                                  oninput="this.style.height='22px';this.style.height=this.scrollHeight+'px'"></textarea>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+
+    @if (DetailLines.Any(x => x.PartsFlag))
+    {
+        <div class="erp-section-title">Part Info</div>
+
+        <div class="erp-grid-wrap">
+            <table class="erp-grid parts-grid">
+                <thead>
+                    <tr>
+                        <th style="width:70px;">Line</th>
+                        <th style="width:180px;">Product</th>
+                        <th>Part Description</th>
+                        <th style="width:90px;">Width - IN</th>
+                        <th style="width:90px;">Height - IN</th>
+                        <th style="width:90px;">Part Qty</th>
+                        <th style="width:120px;">DIM Check</th>
+                        <th style="width:90px;">SqFt</th>
+                        <th style="width:90px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var parent in DetailLines.Where(x => x.PartsFlag))
+                    {
+                        <tr class="parts-parent-row">
+                            <td colspan="9">
+                                Line @parent.LineNo - @(string.IsNullOrWhiteSpace(parent.Description) ? parent.DesignCode : parent.Description)
+                                <button type="button" class="ms-2" @onclick="() => AddPartRow(parent)">Add Part</button>
+                            </td>
+                        </tr>
+
+                        @if (!parent.Parts.Any())
+                        {
+                            <tr>
+                                <td colspan="9">No parts added yet.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var part in parent.Parts.OrderBy(x => x.PartNo))
+                            {
+                                <tr>
+                                    <td>@parent.LineNo</td>
+                                    <td>@parent.Description</td>
+                                    <td><input @bind="part.PartDescription" /></td>
+                                    <td><input type="number" @bind="part.WidthIn" @bind:event="oninput" @bind:after="() => PartChanged(parent, part)" min="0" step="0.01" /></td>
+                                    <td><input type="number" @bind="part.HeightIn" @bind:event="oninput" @bind:after="() => PartChanged(parent, part)" min="0" step="0.01" /></td>
+                                    <td><input type="number" value="@FormatNumber(part.PartQuantity)" @oninput="(e) => PartQuantityChanged(parent, part, e.Value?.ToString())" min="1" step="1" /></td>
+                                    <td><input value="@part.DimCheckText" readonly /></td>
+                                    <td><input value="@part.PartSqFt.ToString("N2")" readonly /></td>
+                                    <td><button type="button" @onclick="() => RemovePartRow(parent, part)">Delete</button></td>
+                                </tr>
+                            }
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="erp-panels">
+        <div class="erp-panel">
+            <strong>Quote Notes</strong><br />
+            <textarea @bind="Header.Notes" class="quote-notes"></textarea>
+        </div>
+
+        <div class="erp-panel">
+            <div class="erp-total-row"><span>Subtotal</span><strong>@Subtotal.ToString("C")</strong></div>
+            <div class="erp-total-row"><span>Freight</span><strong>@Header.Freight.ToString("C")</strong></div>
+            <div class="erp-total-row"><span>Tax</span><strong>@TaxAmount.ToString("C")</strong></div>
+            <div class="erp-total-row erp-grand-total"><span>Total</span><span>@GrandTotal.ToString("C")</span></div>
+        </div>
+    </div>
+
+</div>
+
+@code {
+    [Parameter] public long? QuoteId { get; set; }
+
+    private long CurrentSpreadsheetQuoteId;
+    private HashSet<int> CollapsedRows = new();
+
+    private void ToggleRow(int lineNo)
+    {
+        if (!CollapsedRows.Remove(lineNo))
+            CollapsedRows.Add(lineNo);
+    }
+
+    private string SaveMessage = "";
+    private string ErrorMessage = "";
+    private List<string> QuoteValidationMessages = new();
+    private LinkedSalesOrderInfo? LinkedSalesOrder;
+    private bool HasPendingRevisionChanges;
+    private int PendingRevisionChangeCount;
+    private PendingRevisionInfo? PendingRevision;
+    private RevisionStatusSummary? RevisionSummary;
+
+    private QuoteHeaderModel Header = new();
+    private List<string> CustomerOptions = new();
+    private List<string> EstimatorOptions = new();
+    private List<StateOption> StateOptions = BuildStateOptions();
+    private List<ProductDetailLine> DetailLines = new();
+
+    private List<BrandOption> BrandOptions = new();
+    private List<BasePricingTier> BasePricing = new();
+    private List<QuoteServicePricingRow> ServicePricing = new();
+
+    private decimal Subtotal => DetailLines.Sum(x => x.ExtendedPrice);
+    private decimal TaxAmount => (Subtotal + Header.Freight) * (Header.TaxPercent / 100m);
+    private decimal GrandTotal => Subtotal + Header.Freight + TaxAmount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        CurrentSpreadsheetQuoteId = QuoteId ?? 0;
+
+        await LoadHeaderDropdownsAsync();
+        await LoadBrandOptions();
+        await LoadPricing();
+
+        if (CurrentSpreadsheetQuoteId> 0)
+        {
+            await LoadQuoteAsync();
+        }
+        else
+        {
+            InitializeNewQuote();
+        }
+
+        await LoadLinkedSalesOrderInfoAsync();
+        await LoadPendingRevisionChangeInfoAsync();
+        await LoadPendingRevisionStatusAsync();
+        await LoadRevisionStatusSummaryAsync();
+
+        Recalculate();
+    }
+
+    private SqlConnection GetConnection()
+    {
+        return new SqlConnection(Config.GetConnectionString("ERP"));
+    }
+
+    private string GetWorkspaceTitle()
+    {
+        if (CurrentSpreadsheetQuoteId <= 0)
+        {
+            return "New Quote";
+        }
+
+        if (Header is not null && !string.IsNullOrWhiteSpace(Header.EstimateNumber))
+        {
+            return Header.EstimateNumber;
+        }
+
+        if (Header is not null && !string.IsNullOrWhiteSpace(Header.QuoteNumber))
+        {
+            return Header.QuoteNumber;
+        }
+
+        return "Quote";
+    }
+    private sealed class RevisionStatusSummary
+    {
+        public bool HasPendingRevision { get; set; }
+
+        public long? PendingSalesOrderRevisionId { get; set; }
+        public int? PendingRevisionNo { get; set; }
+        public string? PendingRevisionStatus { get; set; }
+        public DateTime? PendingCreatedAt { get; set; }
+
+        public long? LastSalesOrderRevisionId { get; set; }
+        public int? LastRevisionNo { get; set; }
+        public string? LastRevisionStatus { get; set; }
+        public DateTime? LastCreatedAt { get; set; }
+        public DateTime? LastApprovedAt { get; set; }
+        public DateTime? LastAppliedAt { get; set; }
+    }
+
+    private sealed class PendingRevisionInfo
+    {
+        public bool HasPendingRevision { get; set; }
+        public long? SalesOrderRevisionId { get; set; }
+        public int? RevisionNo { get; set; }
+        public string? RevisionStatus { get; set; }
+        public DateTime? CreatedAt { get; set; }
+    }
+
+    private sealed class LinkedSalesOrderInfo
+    {
+        public long SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? SalesOrderStatus { get; set; }
+        public long? ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public string? ProductionStatus { get; set; }
+    }
+
+    private async Task LoadLinkedSalesOrderInfoAsync()
+    {
+        LinkedSalesOrder = null;
+
+        if (CurrentSpreadsheetQuoteId <= 0)
+            return;
+
+        using var conn = GetConnection();
+
+        var sql = @"
+SELECT TOP (1)
+    so.SalesOrderId,
+    so.SalesOrderNumber,
+    so.Status AS SalesOrderStatus,
+    po.ProductionOrderId,
+    po.ProductionOrderNumber,
+    po.Status AS ProductionStatus
+FROM dbo.SalesOrder so
+INNER JOIN dbo.SalesOrderLine sol
+    ON sol.SalesOrderId = so.SalesOrderId
+INNER JOIN dbo.SpreadsheetQuoteLine sqln
+    ON sqln.SpreadsheetQuoteLineId = sol.SpreadsheetQuoteLineId
+OUTER APPLY
+(
+    SELECT TOP (1)
+        p.ProductionOrderId,
+        p.ProductionOrderNumber,
+        p.Status
+    FROM dbo.ProductionOrder p
+    WHERE p.SalesOrderId = so.SalesOrderId
+    ORDER BY p.ProductionOrderId DESC
+) po
+WHERE sqln.SpreadsheetQuoteId = @SpreadsheetQuoteId
+ORDER BY so.SalesOrderId DESC;";
+
+        LinkedSalesOrder =
+            await conn.QueryFirstOrDefaultAsync<LinkedSalesOrderInfo>(
+                sql,
+                new { SpreadsheetQuoteId = CurrentSpreadsheetQuoteId });
+    }
+
+    private async Task LoadRevisionStatusSummaryAsync()
+    {
+        RevisionSummary = null;
+
+        if (CurrentSpreadsheetQuoteId <= 0)
+            return;
+
+        if (LinkedSalesOrder is null || !LinkedSalesOrder.ProductionOrderId.HasValue)
+            return;
+
+        using var conn = GetConnection();
+
+        RevisionSummary =
+            await conn.QueryFirstOrDefaultAsync<RevisionStatusSummary>(
+                "dbo.usp_SpreadsheetQuote_GetRevisionStatusSummary",
+                new { SpreadsheetQuoteId = CurrentSpreadsheetQuoteId },
+                commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private async Task LoadPendingRevisionStatusAsync()
+    {
+        PendingRevision = null;
+
+        if (CurrentSpreadsheetQuoteId <= 0)
+            return;
+
+        if (LinkedSalesOrder is null || !LinkedSalesOrder.ProductionOrderId.HasValue)
+            return;
+
+        using var conn = GetConnection();
+
+        PendingRevision =
+            await conn.QueryFirstOrDefaultAsync<PendingRevisionInfo>(
+                "dbo.usp_SpreadsheetQuote_GetPendingRevisionStatus",
+                new { SpreadsheetQuoteId = CurrentSpreadsheetQuoteId },
+                commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private string GetCreateRevisionTitle()
+    {
+        if (RevisionSummary?.HasPendingRevision == true)
+            return "A pending revision already exists. Review, approve, apply, or reject it before creating another revision.";
+
+        if (!HasPendingRevisionChanges)
+            return "Save a quote change before creating a revision.";
+
+        return "Create a revision from saved quote changes.";
+    }
+
+    private async Task LoadPendingRevisionChangeInfoAsync()
+    {
+        HasPendingRevisionChanges = false;
+        PendingRevisionChangeCount = 0;
+
+        if (CurrentSpreadsheetQuoteId <= 0)
+            return;
+
+        if (LinkedSalesOrder is null || !LinkedSalesOrder.ProductionOrderId.HasValue)
+            return;
+
+        using var conn = GetConnection();
+
+        PendingRevisionChangeCount =
+            await conn.QueryFirstOrDefaultAsync<int>(
+                "dbo.usp_SpreadsheetQuote_GetPendingRevisionChangeCount",
+                new { SpreadsheetQuoteId = CurrentSpreadsheetQuoteId },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+        HasPendingRevisionChanges = PendingRevisionChangeCount> 0;
+    }
+    private void OpenLinkedSalesOrder()
+    {
+        if (LinkedSalesOrder is not null)
+        {
+            Nav.NavigateTo($"/sales-orders/{LinkedSalesOrder.SalesOrderId}");
+        }
+    }
+    private void InitializeNewQuote()
+    {
+        Header = new QuoteHeaderModel
+        {
+            SpreadsheetQuoteId = 0,
+            QuoteNumber = "",
+            EstimateNumber = "",
+            CustomerName = "",
+            ProjectName = "",
+            QuoteDate = DateTime.Today,
+            State = "",
+            Estimator = "",
+            SalesRep = "",
+            Freight = 0,
+            TaxPercent = 0,
+            Status = "DRAFT",
+            Notes = ""
+        };
+
+        DetailLines = new()
+        {
+            NewBlankLine(1)
+        };
+    }
+
+    private ProductDetailLine NewBlankLine(int lineNo)
+    {
+        return new ProductDetailLine
+        {
+            LineNo = lineNo,
+            TotalQty = 0,
+            WidthIn = 0,
+            HeightIn = 0
+        };
+    }
+
+    private bool IsDesignBlank(ProductDetailLine row)
+    {
+        return !row.DesignOptionId.HasValue || string.IsNullOrWhiteSpace(row.DesignCode);
+    }
+
+    private IEnumerable<DesignOption> GetFilteredDesigns(ProductDetailLine row)
+    {
+        if (row.BrandOptionId is null)
+            return Enumerable.Empty<DesignOption>();
+
+        if (string.IsNullOrWhiteSpace(row.DesignSearchText))
+            return row.DesignOptions.Take(100);
+
+        var search = row.DesignSearchText.Trim();
+
+        return row.DesignOptions
+            .Where(x =>
+                (!string.IsNullOrWhiteSpace(x.DesignCode) && x.DesignCode.Contains(search, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(x.DesignName) && x.DesignName.Contains(search, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(x.DisplayName) && x.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase)))
+            .Take(100);
+    }
+
+    private async Task BrandChangedAsync(ProductDetailLine row)
+    {
+        ClearLineAfterBrand(row);
+
+        if (!row.BrandOptionId.HasValue)
+        {
+            Recalculate();
+            return;
+        }
+
+        var brand = BrandOptions.FirstOrDefault(x => x.BrandOptionId == row.BrandOptionId.Value);
+
+        if (brand is null)
+        {
+            Recalculate();
+            return;
+        }
+
+        row.Brand = brand.BrandName;
+
+        await LoadDesignsForRowAsync(row);
+
+        Recalculate();
+    }
+
+    private async Task DesignTypedAsync(ProductDetailLine row)
+    {
+        if (string.IsNullOrWhiteSpace(row.DesignSearchText))
+        {
+            ClearLineAfterDesign(row, keepBrand: true, keepSearchText: true);
+            Recalculate();
+            return;
+        }
+
+        var selected =
+            row.DesignOptions.FirstOrDefault(x =>
+                string.Equals(x.DisplayName, row.DesignSearchText, StringComparison.OrdinalIgnoreCase));
+
+        if (selected is null)
+        {
+            ClearLineAfterDesign(row, keepBrand: true, keepSearchText: true);
+            Recalculate();
+            return;
+        }
+
+        await SelectDesignAsync(row, selected);
+    }
+
+    private async Task SelectDesignAsync(ProductDetailLine row, DesignOption selected)
+    {
+        var searchText = selected.DisplayName;
+
+        ClearLineAfterDesign(row, keepBrand: true, keepSearchText: false);
+
+        row.DesignOptionId = selected.DesignOptionId;
+        row.BrandOptionId = selected.BrandOptionId;
+        row.Brand = selected.BrandName;
+        row.DesignCode = selected.DesignCode;
+        row.DesignName = selected.DesignName;
+        row.Design = selected.DesignCode;
+        row.DesignSearchText = searchText;
+
+        await LoadProductTypesForRowAsync(row);
+
+        if (row.ProductTypeOptions.Count == 1)
+        {
+            row.ProductTypeOptionId = row.ProductTypeOptions[0].ProductTypeOptionId;
+            row.ProductTypeName = row.ProductTypeOptions[0].ProductTypeName;
+
+            await LoadSubstratesForRowAsync(row);
+            await ApplyDefaultsAsync(row);
+        }
+
+        Recalculate();
+    }
+
+    private async Task ProductTypeChangedAsync(ProductDetailLine row)
+    {
+        row.ProductTypeName =
+            row.ProductTypeOptions
+                .FirstOrDefault(x => x.ProductTypeOptionId == row.ProductTypeOptionId)
+                ?.ProductTypeName ?? "";
+
+        row.SubstrateName = "";
+        row.Product = "";
+        row.ProductCode = "";
+        row.SellUom = "";
+        row.InkType = "";
+        row.Coating = "";
+        row.PrintSurface = "";
+
+        row.SubstrateOptions = new();
+        row.SellUomOptions = new();
+        row.InkTypeOptions = new();
+        row.CoatingOptions = new();
+        row.PrintSurfaceOptions = new();
+
+        if (row.DesignOptionId.HasValue && row.ProductTypeOptionId.HasValue)
+        {
+            await LoadSubstratesForRowAsync(row);
+            await LoadPrintSurfacesForRowAsync(row);
+            await ApplyDefaultsAsync(row);
+        }
+
+        Recalculate();
+    }
+
+    private async Task SubstrateChangedAsync(ProductDetailLine row)
+    {
+        row.Product = row.SubstrateName;
+        row.ProductCode = row.SubstrateName;
+
+        row.SellUom = "";
+        row.InkType = "";
+        row.Coating = "";
+        row.PrintSurface = "";
+
+        row.SellUomOptions = new();
+        row.InkTypeOptions = new();
+        row.CoatingOptions = new();
+
+        await LoadSellUomsForRowAsync(row);
+        await LoadInkTypesForRowAsync(row);
+        await LoadCoatingsForRowAsync(row);
+        await LoadPrintSurfacesForRowAsync(row);
+        await ApplyDefaultsAsync(row);
+
+        Recalculate();
+    }
+
+    private async Task SellUomChangedAsync(ProductDetailLine row)
+    {
+        row.InkType = "";
+        row.Coating = "";
+        row.PrintSurface = "";
+
+        row.InkTypeOptions = new();
+        row.CoatingOptions = new();
+
+        await LoadInkTypesForRowAsync(row);
+        await LoadCoatingsForRowAsync(row);
+        await LoadPrintSurfacesForRowAsync(row);
+        await ApplyDefaultsAsync(row);
+
+        Recalculate();
+    }
+
+    private async Task InkTypeChangedAsync(ProductDetailLine row)
+    {
+        row.Coating = "";
+        row.PrintSurface = "";
+
+        row.CoatingOptions = new();
+
+        await LoadCoatingsForRowAsync(row);
+        await LoadPrintSurfacesForRowAsync(row);
+        await ApplyDefaultsAsync(row);
+
+        Recalculate();
+    }
+
+    private async Task CoatingChangedAsync(ProductDetailLine row)
+    {
+        row.PrintSurface = "";
+
+        await LoadPrintSurfacesForRowAsync(row);
+        await ApplyDefaultsAsync(row);
+
+        Recalculate();
+    }
+
+    private Task PrintSurfaceChangedAsync(ProductDetailLine row)
+    {
+        Recalculate();
+        return Task.CompletedTask;
+    }
+
+    private async Task DefaultsChangedAsync(ProductDetailLine row)
+    {
+        await ApplyDefaultsAsync(row);
+        Recalculate();
+    }
+
+
+    private async Task LoadHeaderDropdownsAsync()
+    {
+        using var conn = GetConnection();
+
+        var customerSql = @"
+SELECT
+    CustomerName
+FROM
+(
+    SELECT
+        CustomerName,
+        SortOrder
+    FROM dbo.QuoteCustomer
+    WHERE IsActive = 1
+
+    UNION
+
+    SELECT DISTINCT
+        CustomerName,
+        1000 AS SortOrder
+    FROM dbo.Customer
+    WHERE NULLIF(CustomerName, '') IS NOT NULL
+) x
+ORDER BY
+    SortOrder,
+    CustomerName;
+";
+
+        var estimatorSql = @"
+SELECT
+    EstimatorName
+FROM dbo.QuoteEstimator
+WHERE IsActive = 1
+ORDER BY SortOrder, EstimatorName;
+";
+
+        CustomerOptions = (await conn.QueryAsync<string>(customerSql)).ToList();
+        EstimatorOptions = (await conn.QueryAsync<string>(estimatorSql)).ToList();
+    }
+
+    private void SyncEstimatorToSalesRep()
+    {
+        Header.SalesRep = Header.Estimator;
+    }
+
+    private static List<StateOption> BuildStateOptions()
+    {
+        return new List<StateOption>
+        {
+            new StateOption { Abbreviation = "AL", Name = "Alabama" },
+            new StateOption { Abbreviation = "AK", Name = "Alaska" },
+            new StateOption { Abbreviation = "AZ", Name = "Arizona" },
+            new StateOption { Abbreviation = "AR", Name = "Arkansas" },
+            new StateOption { Abbreviation = "CA", Name = "California" },
+            new StateOption { Abbreviation = "CO", Name = "Colorado" },
+            new StateOption { Abbreviation = "CT", Name = "Connecticut" },
+            new StateOption { Abbreviation = "DE", Name = "Delaware" },
+            new StateOption { Abbreviation = "FL", Name = "Florida" },
+            new StateOption { Abbreviation = "GA", Name = "Georgia" },
+            new StateOption { Abbreviation = "HI", Name = "Hawaii" },
+            new StateOption { Abbreviation = "ID", Name = "Idaho" },
+            new StateOption { Abbreviation = "IL", Name = "Illinois" },
+            new StateOption { Abbreviation = "IN", Name = "Indiana" },
+            new StateOption { Abbreviation = "IA", Name = "Iowa" },
+            new StateOption { Abbreviation = "KS", Name = "Kansas" },
+            new StateOption { Abbreviation = "KY", Name = "Kentucky" },
+            new StateOption { Abbreviation = "LA", Name = "Louisiana" },
+            new StateOption { Abbreviation = "ME", Name = "Maine" },
+            new StateOption { Abbreviation = "MD", Name = "Maryland" },
+            new StateOption { Abbreviation = "MA", Name = "Massachusetts" },
+            new StateOption { Abbreviation = "MI", Name = "Michigan" },
+            new StateOption { Abbreviation = "MN", Name = "Minnesota" },
+            new StateOption { Abbreviation = "MS", Name = "Mississippi" },
+            new StateOption { Abbreviation = "MO", Name = "Missouri" },
+            new StateOption { Abbreviation = "MT", Name = "Montana" },
+            new StateOption { Abbreviation = "NE", Name = "Nebraska" },
+            new StateOption { Abbreviation = "NV", Name = "Nevada" },
+            new StateOption { Abbreviation = "NH", Name = "New Hampshire" },
+            new StateOption { Abbreviation = "NJ", Name = "New Jersey" },
+            new StateOption { Abbreviation = "NM", Name = "New Mexico" },
+            new StateOption { Abbreviation = "NY", Name = "New York" },
+            new StateOption { Abbreviation = "NC", Name = "North Carolina" },
+            new StateOption { Abbreviation = "ND", Name = "North Dakota" },
+            new StateOption { Abbreviation = "OH", Name = "Ohio" },
+            new StateOption { Abbreviation = "OK", Name = "Oklahoma" },
+            new StateOption { Abbreviation = "OR", Name = "Oregon" },
+            new StateOption { Abbreviation = "PA", Name = "Pennsylvania" },
+            new StateOption { Abbreviation = "RI", Name = "Rhode Island" },
+            new StateOption { Abbreviation = "SC", Name = "South Carolina" },
+            new StateOption { Abbreviation = "SD", Name = "South Dakota" },
+            new StateOption { Abbreviation = "TN", Name = "Tennessee" },
+            new StateOption { Abbreviation = "TX", Name = "Texas" },
+            new StateOption { Abbreviation = "UT", Name = "Utah" },
+            new StateOption { Abbreviation = "VT", Name = "Vermont" },
+            new StateOption { Abbreviation = "VA", Name = "Virginia" },
+            new StateOption { Abbreviation = "WA", Name = "Washington" },
+            new StateOption { Abbreviation = "WV", Name = "West Virginia" },
+            new StateOption { Abbreviation = "WI", Name = "Wisconsin" },
+            new StateOption { Abbreviation = "WY", Name = "Wyoming" }
+        };
+    }
+    private async Task LoadBrandOptions()
+    {
+        using var conn = GetConnection();
+
+        BrandOptions =
+            (await conn.QueryAsync<BrandOption>(
+                "dbo.usp_SpreadsheetQuote_GetBrands",
+                commandType: System.Data.CommandType.StoredProcedure))
+            .ToList();
+    }
+
+    private async Task LoadDesignsForRowAsync(ProductDetailLine row)
+    {
+        row.DesignOptions = new();
+
+        using var conn = GetConnection();
+
+        row.DesignOptions =
+            (await conn.QueryAsync<DesignOption>(
+                "dbo.usp_SpreadsheetQuote_GetDesigns",
+                new { BrandOptionId = row.BrandOptionId },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .ToList();
+    }
+
+    private async Task LoadProductTypesForRowAsync(ProductDetailLine row)
+    {
+        if (!row.DesignOptionId.HasValue)
+            return;
+
+        using var conn = GetConnection();
+
+        row.ProductTypeOptions =
+            (await conn.QueryAsync<ProductTypeOption>(
+                "dbo.usp_SpreadsheetQuote_GetProductTypesForDesign",
+                new { DesignOptionId = row.DesignOptionId.Value },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .ToList();
+    }
+
+    private async Task LoadSubstratesForRowAsync(ProductDetailLine row)
+    {
+        row.SubstrateOptions = new();
+
+        if (string.IsNullOrWhiteSpace(row.ProductTypeName))
+            return;
+
+        using var conn = GetConnection();
+
+        row.SubstrateOptions =
+            (await conn.QueryAsync<SubstrateOption>(
+                "dbo.usp_SpreadsheetQuote_GetSubstratesForProductType",
+                new { ProductType = row.ProductTypeName },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .GroupBy(x => x.SubstrateName)
+            .Select(g => g.First())
+            .OrderBy(x => x.SubstrateName)
+            .ToList();
+    }
+
+    private async Task LoadSellUomsForRowAsync(ProductDetailLine row)
+    {
+        row.SellUomOptions = new();
+
+        if (string.IsNullOrWhiteSpace(row.SubstrateName))
+            return;
+
+        using var conn = GetConnection();
+
+        row.SellUomOptions =
+            (await conn.QueryAsync<SellUomOption>(
+                "dbo.usp_SpreadsheetQuote_GetSellUomsForSubstrate",
+                new { Substrate = row.SubstrateName },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .GroupBy(x => x.SellUomName)
+            .Select(g => g.First())
+            .OrderBy(x => x.SellUomName)
+            .ToList();
+    }
+
+    private async Task LoadInkTypesForRowAsync(ProductDetailLine row)
+    {
+        row.InkTypeOptions = new();
+
+        if (string.IsNullOrWhiteSpace(row.SubstrateName))
+            return;
+
+        using var conn = GetConnection();
+
+        row.InkTypeOptions =
+            (await conn.QueryAsync<InkTypeOption>(
+                "dbo.usp_SpreadsheetQuote_GetInkTypesForSubstrate",
+                new { Substrate = row.SubstrateName },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .GroupBy(x => x.InkTypeName)
+            .Select(g => g.First())
+            .OrderBy(x => x.InkTypeName)
+            .ToList();
+    }
+
+    private async Task LoadCoatingsForRowAsync(ProductDetailLine row)
+    {
+        row.CoatingOptions = new();
+
+        if (string.IsNullOrWhiteSpace(row.SubstrateName))
+            return;
+
+        using var conn = GetConnection();
+
+        row.CoatingOptions =
+            (await conn.QueryAsync<CoatingOption>(
+                "dbo.usp_SpreadsheetQuote_GetCoatingsForSubstrate",
+                new { Substrate = row.SubstrateName },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .GroupBy(x => x.CoatingName)
+            .Select(g => g.First())
+            .OrderBy(x => x.CoatingName)
+            .ToList();
+    }
+
+    private async Task LoadPrintSurfacesForRowAsync(ProductDetailLine row)
+    {
+        row.PrintSurfaceOptions = new();
+
+        if (string.IsNullOrWhiteSpace(row.ProductTypeName))
+            return;
+
+        using var conn = GetConnection();
+
+        row.PrintSurfaceOptions =
+            (await conn.QueryAsync<PrintSurfaceOption>(
+                "dbo.usp_SpreadsheetQuote_GetPrintSurfacesForProductType",
+                new { ProductType = row.ProductTypeName },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .GroupBy(x => x.PrintSurfaceName)
+            .Select(g => g.First())
+            .OrderBy(x => x.PrintSurfaceOptionId)
+            .ThenBy(x => x.PrintSurfaceName)
+            .ToList();
+    }
+
+    private async Task ApplyDefaultsAsync(ProductDetailLine row)
+    {
+        if (!row.DesignOptionId.HasValue)
+            return;
+
+        using var conn = GetConnection();
+
+        var defaults =
+            await conn.QueryFirstOrDefaultAsync<QuoteConfigDefault>(
+                "dbo.usp_SpreadsheetQuote_GetDefaults",
+                new
+                {
+                    CustomerId = (int?)null,
+                    BrandOptionId = row.BrandOptionId,
+                    DesignOptionId = row.DesignOptionId,
+                    ProductTypeOptionId = row.ProductTypeOptionId,
+                    Substrate = string.IsNullOrWhiteSpace(row.SubstrateName) ? null : row.SubstrateName,
+                    SellUom = string.IsNullOrWhiteSpace(row.SellUom) ? null : row.SellUom,
+                    InkType = string.IsNullOrWhiteSpace(row.InkType) ? null : row.InkType,
+                    Coating = string.IsNullOrWhiteSpace(row.Coating) ? null : row.Coating
+                },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+        if (defaults is null)
+            return;
+
+        row.Brand = defaults.Brand ?? defaults.BrandName ?? row.Brand;
+
+        if (defaults.ProductTypeOptionId.HasValue)
+            row.ProductTypeOptionId = defaults.ProductTypeOptionId;
+
+        if (!string.IsNullOrWhiteSpace(defaults.ProductTypeName))
+            row.ProductTypeName = defaults.ProductTypeName;
+
+        if (!row.SubstrateOptions.Any() && !string.IsNullOrWhiteSpace(row.ProductTypeName))
+            await LoadSubstratesForRowAsync(row);
+
+        if (!row.PrintSurfaceOptions.Any() && !string.IsNullOrWhiteSpace(row.ProductTypeName))
+            await LoadPrintSurfacesForRowAsync(row);
+
+        if (string.IsNullOrWhiteSpace(row.SubstrateName) && !string.IsNullOrWhiteSpace(defaults.SubstrateName))
+            row.SubstrateName = defaults.SubstrateName;
+
+        EnsureCurrentSubstrateOption(row);
+
+        row.Product = row.SubstrateName;
+        row.ProductCode = defaults.ProductName ?? row.SubstrateName;
+
+        row.Design = defaults.DesignCode ?? row.DesignCode;
+        row.DesignCode = defaults.DesignCode ?? row.DesignCode;
+        row.DesignName = defaults.DesignName ?? row.DesignName;
+
+        if (!row.SellUomOptions.Any() && !string.IsNullOrWhiteSpace(row.SubstrateName))
+            await LoadSellUomsForRowAsync(row);
+
+        if (string.IsNullOrWhiteSpace(row.SellUom) && !string.IsNullOrWhiteSpace(defaults.SellUom))
+            row.SellUom = defaults.SellUom;
+
+        EnsureCurrentSellUomOption(row);
+
+        if (!row.InkTypeOptions.Any() && !string.IsNullOrWhiteSpace(row.SubstrateName))
+            await LoadInkTypesForRowAsync(row);
+
+        if (string.IsNullOrWhiteSpace(row.InkType) && !string.IsNullOrWhiteSpace(defaults.InkType))
+            row.InkType = defaults.InkType;
+
+        EnsureCurrentInkTypeOption(row);
+
+        if (!row.CoatingOptions.Any() && !string.IsNullOrWhiteSpace(row.SubstrateName))
+            await LoadCoatingsForRowAsync(row);
+
+        if (string.IsNullOrWhiteSpace(row.Coating) && !string.IsNullOrWhiteSpace(defaults.Coating))
+            row.Coating = defaults.Coating;
+
+        EnsureCurrentCoatingOption(row);
+
+        if (!row.PrintSurfaceOptions.Any() && !string.IsNullOrWhiteSpace(row.ProductTypeName))
+            await LoadPrintSurfacesForRowAsync(row);
+
+        if (string.IsNullOrWhiteSpace(row.PrintSurface) && !string.IsNullOrWhiteSpace(defaults.PrintSurface))
+            row.PrintSurface = defaults.PrintSurface;
+
+        EnsureCurrentPrintSurfaceOption(row);
+
+        row.StrikeFlag = defaults.StrikeOffFlag;
+        row.Department = defaults.ProductTypeName ?? row.Department;
+
+        if (defaults.DefaultWidthIn.HasValue && row.WidthIn <= 0)
+            row.WidthIn = defaults.DefaultWidthIn.Value;
+
+        if (defaults.DefaultHeightIn.HasValue && row.HeightIn <= 0)
+            row.HeightIn = defaults.DefaultHeightIn.Value;
+
+        if (row.TotalQty <= 0)
+            row.TotalQty = 1;
+
+        ApplyDefaultPartsMode(row, defaults);
+    }
+
+    private void EnsureCurrentSubstrateOption(ProductDetailLine row)
+    {
+        if (string.IsNullOrWhiteSpace(row.SubstrateName))
+            return;
+
+        if (!row.SubstrateOptions.Any(x =>
+            string.Equals(x.SubstrateName, row.SubstrateName, StringComparison.OrdinalIgnoreCase)))
+        {
+            row.SubstrateOptions.Insert(0, new SubstrateOption
+            {
+                SubstrateName = row.SubstrateName
+            });
+        }
+    }
+
+    private void EnsureCurrentSellUomOption(ProductDetailLine row)
+    {
+        if (string.IsNullOrWhiteSpace(row.SellUom))
+            return;
+
+        if (!row.SellUomOptions.Any(x =>
+            string.Equals(x.SellUomName, row.SellUom, StringComparison.OrdinalIgnoreCase)))
+        {
+            row.SellUomOptions.Insert(0, new SellUomOption
+            {
+                SellUomName = row.SellUom
+            });
+        }
+    }
+
+    private void EnsureCurrentInkTypeOption(ProductDetailLine row)
+    {
+        if (string.IsNullOrWhiteSpace(row.InkType))
+            return;
+
+        if (!row.InkTypeOptions.Any(x =>
+            string.Equals(x.InkTypeName, row.InkType, StringComparison.OrdinalIgnoreCase)))
+        {
+            row.InkTypeOptions.Insert(0, new InkTypeOption
+            {
+                InkTypeName = row.InkType
+            });
+        }
+    }
+
+    private void EnsureCurrentCoatingOption(ProductDetailLine row)
+    {
+        if (string.IsNullOrWhiteSpace(row.Coating))
+            return;
+
+        if (!row.CoatingOptions.Any(x =>
+            string.Equals(x.CoatingName, row.Coating, StringComparison.OrdinalIgnoreCase)))
+        {
+            row.CoatingOptions.Insert(0, new CoatingOption
+            {
+                CoatingName = row.Coating
+            });
+        }
+    }
+
+    private void EnsureCurrentPrintSurfaceOption(ProductDetailLine row)
+    {
+        if (string.IsNullOrWhiteSpace(row.PrintSurface))
+            return;
+
+        if (!row.PrintSurfaceOptions.Any(x =>
+            string.Equals(x.PrintSurfaceName, row.PrintSurface, StringComparison.OrdinalIgnoreCase)))
+        {
+            row.PrintSurfaceOptions.Insert(0, new PrintSurfaceOption
+            {
+                PrintSurfaceName = row.PrintSurface
+            });
+        }
+    }
+
+    private void ClearLineAfterBrand(ProductDetailLine row)
+    {
+        row.Brand = "";
+        row.DesignOptionId = null;
+        row.DesignCode = "";
+        row.DesignName = "";
+        row.Design = "";
+        row.DesignSearchText = "";
+        row.ProductTypeOptionId = null;
+        row.ProductTypeName = "";
+        row.SubstrateName = "";
+        row.Product = "";
+        row.ProductCode = "";
+        row.SellUom = "";
+        row.InkType = "";
+        row.Coating = "";
+        row.PrintSurface = "";
+        row.Department = "";
+        row.PromiseRisk = "";
+        row.RushFlag = false;
+        row.DesignServiceFlag = false;
+        row.ColorMatchFlag = false;
+        row.StrikeFlag = false;
+        row.PartsFlag = false;
+        row.PartsModeUserOverridden = false;
+        row.Parts.Clear();
+        row.DesignOptions = new();
+        row.ProductTypeOptions = new();
+        row.SubstrateOptions = new();
+        row.SellUomOptions = new();
+        row.InkTypeOptions = new();
+        row.CoatingOptions = new();
+        row.PrintSurfaceOptions = new();
+    }
+
+    private void ClearLineAfterDesign(ProductDetailLine row, bool keepBrand, bool keepSearchText)
+    {
+        var brandOptionId = row.BrandOptionId;
+        var brand = row.Brand;
+        var designOptions = row.DesignOptions;
+        var searchText = row.DesignSearchText;
+
+        row.DesignOptionId = null;
+        row.DesignCode = "";
+        row.DesignName = "";
+        row.Design = "";
+        row.DesignSearchText = "";
+        row.ProductTypeOptionId = null;
+        row.ProductTypeName = "";
+        row.SubstrateName = "";
+        row.Product = "";
+        row.ProductCode = "";
+        row.SellUom = "";
+        row.InkType = "";
+        row.Coating = "";
+        row.PrintSurface = "";
+        row.Department = "";
+        row.PromiseRisk = "";
+        row.RushFlag = false;
+        row.DesignServiceFlag = false;
+        row.ColorMatchFlag = false;
+        row.StrikeFlag = false;
+        row.PartsFlag = false;
+        row.PartsModeUserOverridden = false;
+        row.Parts.Clear();
+        row.ProductTypeOptions = new();
+        row.SubstrateOptions = new();
+        row.SellUomOptions = new();
+        row.InkTypeOptions = new();
+        row.CoatingOptions = new();
+        row.PrintSurfaceOptions = new();
+
+        if (keepBrand)
+        {
+            row.BrandOptionId = brandOptionId;
+            row.Brand = brand;
+            row.DesignOptions = designOptions;
+        }
+
+        if (keepSearchText)
+        {
+            row.DesignSearchText = searchText;
+        }
+    }
+
+    private string GetPartsMode(ProductDetailLine row)
+
+    {
+
+        return row.PartsFlag ? "Multiple" : "Single";
+
+    }
+
+
+    private void PartsModeChanged(ProductDetailLine row, string? value)
+
+    {
+
+        row.PartsModeUserOverridden = true;
+
+
+        var useMultiple =
+
+            string.Equals(value, "Multiple", StringComparison.OrdinalIgnoreCase)
+
+            || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+
+
+        if (useMultiple)
+
+        {
+
+            row.PartsFlag = true;
+
+
+            if (!row.Parts.Any())
+
+            {
+
+                AddPartRow(row);
+
+            }
+
+            else
+
+            {
+
+                foreach (var part in row.Parts)
+
+                {
+
+                    PartChanged(part);
+
+                }
+
+            }
+
+
+            ClearLineDimensionsForParts(row);
+
+        }
+
+        else
+
+        {
+
+            var firstPart = row.Parts.OrderBy(x => x.PartNo).FirstOrDefault();
+
+
+            if (firstPart is not null)
+
+            {
+
+                row.WidthIn = firstPart.WidthIn ?? 0;
+
+                row.HeightIn = firstPart.HeightIn ?? 0;
+
+                row.TotalQty = firstPart.PartQuantity <= 0 ? 1 : firstPart.PartQuantity;
+
+            }
+
+            else if (row.TotalQty <= 0)
+
+            {
+
+                row.TotalQty = 1;
+
+            }
+
+
+            row.PartsFlag = false;
+
+            row.Parts.Clear();
+
+        }
+
+
+        Recalculate();
+
+    }
+
+
+    private void ApplyDefaultPartsMode(ProductDetailLine row, QuoteConfigDefault defaults)
+
+    {
+
+        if (row.PartsModeUserOverridden)
+
+            return;
+
+
+        if (row.Parts.Any())
+
+        {
+
+            row.PartsFlag = true;
+
+            ClearLineDimensionsForParts(row);
+
+            return;
+
+        }
+
+
+        if (!defaults.PartsFlag)
+
+            return;
+
+
+        row.PartsFlag = true;
+
+
+        if (!row.Parts.Any())
+
+        {
+
+            AddPartRow(row);
+
+        }
+
+
+        ClearLineDimensionsForParts(row);
+
+    }
+
+
+    private void ClearLineDimensionsForParts(ProductDetailLine row)
+
+    {
+
+        row.TotalQty = 1;
+
+        row.WidthIn = 0;
+
+        row.HeightIn = 0;
+
+    }
+
+
+    private void AddPartRow(ProductDetailLine row)
+
+    {
+
+        var seedWidth = row.WidthIn> 0 ? row.WidthIn : (decimal?)null;
+
+        var seedHeight = row.HeightIn> 0 ? row.HeightIn : (decimal?)null;
+
+        var seedQty = row.TotalQty> 0 ? row.TotalQty : 1;
+
+
+        row.Parts.Add(new SpreadsheetQuoteLinePartModel
+
+        {
+
+            SpreadsheetQuoteLineId = row.SpreadsheetQuoteLineId,
+
+            PartNo = row.Parts.Count + 1,
+
+            PartDescription = row.Parts.Any() ? "" : row.Description,
+
+            WidthIn = seedWidth,
+
+            HeightIn = seedHeight,
+
+            PartQuantity = seedQty
+
+        });
+
+
+        RenumberParts(row);
+
+
+        foreach (var part in row.Parts)
+
+        {
+
+            PartChanged(part);
+
+        }
+
+
+        if (row.PartsFlag)
+
+        {
+
+            ClearLineDimensionsForParts(row);
+
+        }
+
+
+        Recalculate();
+
+    }
+
+
+    private void RemovePartRow(ProductDetailLine row, SpreadsheetQuoteLinePartModel part)
+
+    {
+
+        row.Parts.Remove(part);
+
+        RenumberParts(row);
+
+
+        if (!row.Parts.Any())
+
+        {
+
+            row.PartsFlag = false;
+
+            row.PartsModeUserOverridden = true;
+
+        }
+
+
+        Recalculate();
+
+    }
+
+
+    private void RenumberParts(ProductDetailLine row)
+
+    {
+
+        for (var i = 0; i < row.Parts.Count; i++)
+
+        {
+
+            row.Parts[i].PartNo = i + 1;
+
+        }
+
+    }
+
+
+    private void PartQuantityChanged(ProductDetailLine row, SpreadsheetQuoteLinePartModel part, string? value)
+    {
+        if (decimal.TryParse(value, out var quantity))
+        {
+            part.PartQuantity = quantity;
+        }
+        else
+        {
+            part.PartQuantity = 1;
+        }
+
+        PartChanged(row, part);
+    }
+
+    private string FormatNumber(decimal value)
+    {
+        return value.ToString("0.##");
+    }
+    private void PartChanged(ProductDetailLine row, SpreadsheetQuoteLinePartModel part)
+
+    {
+
+        PartChanged(part);
+
+        Recalculate();
+
+    }
+
+
+    private void PartChanged(SpreadsheetQuoteLinePartModel part)
+
+    {
+
+        var width = part.WidthIn ?? 0;
+
+        var height = part.HeightIn ?? 0;
+
+        var quantity = part.PartQuantity <= 0 ? 1 : part.PartQuantity;
+
+
+        part.PartQuantity = quantity;
+
+        part.PartSqFt = (width * height / 144m) * quantity;
+
+        part.PartPricingUnits = part.PartSqFt;
+
+        part.DimCheckText = $"{FormatDim(width)}\"W x {FormatDim(height)}\"H";
+
+    }
+
+
+    private string FormatDim(decimal value)
+
+    {
+
+        return value.ToString("0.##");
+
+    }
+
+    private async Task LoadPartsForLineAsync(ProductDetailLine line)
+
+    {
+
+        line.Parts = new();
+
+
+        if (line.SpreadsheetQuoteLineId <= 0)
+
+            return;
+
+
+        using var conn = GetConnection();
+
+
+        line.Parts =
+
+            (await conn.QueryAsync<SpreadsheetQuoteLinePartModel>(
+
+                "dbo.usp_SpreadsheetQuoteLineParts_Get",
+
+                new { SpreadsheetQuoteLineId = line.SpreadsheetQuoteLineId },
+
+                commandType: System.Data.CommandType.StoredProcedure))
+
+            .ToList();
+
+
+        foreach (var part in line.Parts)
+
+        {
+
+            PartChanged(part);
+
+        }
+
+
+        if (line.Parts.Any())
+
+        {
+
+            line.PartsFlag = true;
+
+            ClearLineDimensionsForParts(line);
+
+        }
+
+    }
+
+    private void PrepareLinePartsForSave(ProductDetailLine line)
+    {
+        if (line.Parts.Any())
+        {
+            line.PartsFlag = true;
+        }
+
+        if (!line.PartsFlag)
+            return;
+
+        if (!line.Parts.Any())
+        {
+            AddPartRow(line);
+        }
+
+        RenumberParts(line);
+
+        foreach (var part in line.Parts)
+        {
+            PartChanged(part);
+        }
+
+        ClearLineDimensionsForParts(line);
+
+        line.SqFt = line.Parts.Sum(x => x.PartSqFt);
+    }
+    private async Task SavePartsForLineAsync(SqlConnection conn, ProductDetailLine line)
+    {
+        var keepPartIds = new List<long>();
+
+        if (line.PartsFlag)
+        {
+            RenumberParts(line);
+
+            foreach (var part in line.Parts)
+            {
+                PartChanged(part);
+
+                var parameters = new DynamicParameters();
+                long? partId = part.SpreadsheetQuoteLinePartId> 0
+                    ? part.SpreadsheetQuoteLinePartId
+                    : null;
+
+                parameters.Add("@SpreadsheetQuoteLinePartId",
+                    partId,
+                    DbType.Int64,
+                    ParameterDirection.InputOutput);
+                parameters.Add("@SpreadsheetQuoteLineId", line.SpreadsheetQuoteLineId);
+                parameters.Add("@PartNo", part.PartNo);
+                parameters.Add("@PartDescription", part.PartDescription);
+                parameters.Add("@WidthIn", part.WidthIn);
+                parameters.Add("@HeightIn", part.HeightIn);
+                parameters.Add("@PartQuantity", part.PartQuantity);
+                parameters.Add("@DimCheckText", part.DimCheckText);
+                parameters.Add("@PartSqFt", part.PartSqFt);
+                parameters.Add("@PartOtherQty", part.PartOtherQty);
+                parameters.Add("@PartPricingUnits", part.PartPricingUnits);
+                parameters.Add("@PartOtherQtySqFt", part.PartOtherQtySqFt);
+                parameters.Add("@Notes", part.Notes);
+                parameters.Add("@User", "ERP");
+
+                await conn.ExecuteAsync(
+                    "dbo.usp_SpreadsheetQuoteLinePart_Save",
+                    parameters,
+                    commandType: System.Data.CommandType.StoredProcedure);
+
+                var savedPartId = parameters.Get<long?>("@SpreadsheetQuoteLinePartId");
+
+                if (!savedPartId.HasValue || savedPartId.Value <= 0)
+                {
+                    throw new InvalidOperationException("dbo.usp_SpreadsheetQuoteLinePart_Save did not return a SpreadsheetQuoteLinePartId.");
+                }
+
+                part.SpreadsheetQuoteLinePartId = savedPartId.Value;
+                part.SpreadsheetQuoteLineId = line.SpreadsheetQuoteLineId;
+                keepPartIds.Add(part.SpreadsheetQuoteLinePartId);
+            }
+        }
+
+        await conn.ExecuteAsync(
+            "dbo.usp_SpreadsheetQuoteLineParts_DeleteMissing",
+            new
+            {
+                SpreadsheetQuoteLineId = line.SpreadsheetQuoteLineId,
+                KeepPartIds = string.Join(",", keepPartIds),
+                User = "ERP"
+            },
+            commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private void NewQuote()
+    {
+        ClearQuoteValidationMessages();
+        Nav.NavigateTo("/quotes/spreadsheet-workspace", forceLoad: true);
+    }
+
+    private void PrintQuote()
+    {
+        if (CurrentSpreadsheetQuoteId> 0)
+        {
+            Nav.NavigateTo($"/quotes/print/{CurrentSpreadsheetQuoteId}");
+        }
+    }
+
+    private async Task LoadQuoteAsync()
+    {
+        using var conn = GetConnection();
+
+        var header =
+            await conn.QueryFirstOrDefaultAsync<QuoteHeaderModel>(
+                "dbo.usp_SpreadsheetQuoteHeader_Get",
+                new { SpreadsheetQuoteId = CurrentSpreadsheetQuoteId },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+        if (header is null)
+        {
+            InitializeNewQuote();
+            return;
+        }
+
+        Header = header;
+        CurrentSpreadsheetQuoteId = Header.SpreadsheetQuoteId;
+
+        var lines =
+            await conn.QueryAsync<ProductDetailLine>(
+                "dbo.usp_SpreadsheetQuoteLines_Get",
+                new { SpreadsheetQuoteId = CurrentSpreadsheetQuoteId },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+        DetailLines = lines.ToList();
+
+        foreach (var line in DetailLines)
+        {
+            await HydrateExistingLineAsync(line);
+            await LoadPartsForLineAsync(line);
+        }
+
+        if (!DetailLines.Any())
+        {
+            AddDetailLine();
+        }
+    }
+
+    private async Task HydrateExistingLineAsync(ProductDetailLine line)
+    {
+        var brand =
+            BrandOptions.FirstOrDefault(x =>
+                string.Equals(x.BrandName, line.Brand, StringComparison.OrdinalIgnoreCase));
+
+        if (brand is not null)
+        {
+            line.BrandOptionId = brand.BrandOptionId;
+            await LoadDesignsForRowAsync(line);
+        }
+
+        var design =
+            line.DesignOptions.FirstOrDefault(x =>
+                string.Equals(x.DesignCode, line.Design, StringComparison.OrdinalIgnoreCase));
+
+        if (design is not null)
+        {
+            line.DesignOptionId = design.DesignOptionId;
+            line.DesignCode = design.DesignCode;
+            line.DesignName = design.DesignName;
+            line.Brand = design.BrandName;
+            line.DesignSearchText = design.DisplayName;
+
+            await LoadProductTypesForRowAsync(line);
+
+            var productType =
+                line.ProductTypeOptions.FirstOrDefault(x =>
+                    string.Equals(x.ProductTypeName, line.Department, StringComparison.OrdinalIgnoreCase));
+
+            if (productType is not null)
+            {
+                line.ProductTypeOptionId = productType.ProductTypeOptionId;
+                line.ProductTypeName = productType.ProductTypeName;
+            }
+
+            if (!string.IsNullOrWhiteSpace(line.ProductTypeName))
+            {
+                await LoadSubstratesForRowAsync(line);
+                await LoadPrintSurfacesForRowAsync(line);
+            }
+
+            if (string.IsNullOrWhiteSpace(line.SubstrateName) && !string.IsNullOrWhiteSpace(line.Product))
+                line.SubstrateName = line.Product;
+
+            EnsureCurrentSubstrateOption(line);
+
+            if (!string.IsNullOrWhiteSpace(line.SubstrateName))
+            {
+                await LoadSellUomsForRowAsync(line);
+                await LoadInkTypesForRowAsync(line);
+                await LoadCoatingsForRowAsync(line);
+            }
+
+            EnsureCurrentSellUomOption(line);
+            EnsureCurrentInkTypeOption(line);
+            EnsureCurrentCoatingOption(line);
+            EnsureCurrentPrintSurfaceOption(line);
+        }
+    }
+
+
+    private bool ValidateQuoteHeader(bool requireProductLine)
+    {
+        QuoteValidationMessages.Clear();
+
+        if (string.IsNullOrWhiteSpace(Header.EstimateNumber))
+            QuoteValidationMessages.Add("Quote / Estimate # is required.");
+
+        if (string.IsNullOrWhiteSpace(Header.CustomerName))
+            QuoteValidationMessages.Add("Customer is required.");
+
+        if (string.IsNullOrWhiteSpace(Header.State))
+            QuoteValidationMessages.Add("State is required.");
+
+        if (string.IsNullOrWhiteSpace(Header.Estimator))
+            QuoteValidationMessages.Add("Estimator is required.");
+
+
+        if (string.IsNullOrWhiteSpace(Header.ProjectName))
+            QuoteValidationMessages.Add("Project Name is required.");
+
+        if (requireProductLine)
+        {
+            var hasProductLine = DetailLines.Any(line =>
+                !string.IsNullOrWhiteSpace(line.Description)
+                || !string.IsNullOrWhiteSpace(line.Brand)
+                || !string.IsNullOrWhiteSpace(line.DesignSearchText)
+                || !string.IsNullOrWhiteSpace(line.ProductTypeName)
+                || !string.IsNullOrWhiteSpace(line.SubstrateName));
+
+            if (!hasProductLine)
+                QuoteValidationMessages.Add("At least one Product Detail line is required.");
+        }
+
+        return QuoteValidationMessages.Count == 0;
+    }
+
+    private void ClearQuoteValidationMessages()
+    {
+        QuoteValidationMessages.Clear();
+    }
+    private async Task SaveQuoteAsync()
+    {
+        SaveMessage = "";
+        ErrorMessage = "";
+
+        
+        Header.EstimateNumber = (Header.EstimateNumber ?? "").Trim();
+        Header.QuoteNumber = Header.EstimateNumber;
+if (!ValidateQuoteHeader(requireProductLine: true))
+        {
+            ErrorMessage = "Quote is missing required fields.";
+            return;
+        }
+
+        try
+        {
+            Recalculate();
+
+            using var conn = GetConnection();
+
+            var savedHeader =
+                await conn.QueryFirstAsync<QuoteHeaderModel>(
+                    "dbo.usp_SpreadsheetQuote_Save",
+                    new
+                    {
+                        SpreadsheetQuoteId =
+                            CurrentSpreadsheetQuoteId> 0
+                                ? CurrentSpreadsheetQuoteId
+                                : (long?)null,
+                        QuoteNumber = Header.EstimateNumber,
+                        EstimateNumber = Header.EstimateNumber,
+                        Header.CustomerName,
+                        Header.ProjectName,
+                        Header.QuoteDate,
+                        Header.State,
+                        Header.Estimator,
+                        Header.SalesRep,
+                        Header.Freight,
+                        Header.TaxPercent,
+                        Subtotal,
+                        TaxAmount,
+                        GrandTotal,
+                        Header.Notes,
+                        Status = Header.Status
+                    },
+                    commandType: System.Data.CommandType.StoredProcedure);
+
+            Header = savedHeader;
+            CurrentSpreadsheetQuoteId = savedHeader.SpreadsheetQuoteId;
+
+            var keepIds = new List<long>();
+
+            foreach (var line in DetailLines)
+            {
+                PrepareLinePartsForSave(line);
+
+                var savedLine =
+                    await conn.QueryFirstAsync<ProductDetailLine>(
+                        "dbo.usp_SpreadsheetQuoteLine_Save",
+                        new
+                        {
+                            SpreadsheetQuoteLineId =
+                                line.SpreadsheetQuoteLineId> 0
+                                    ? line.SpreadsheetQuoteLineId
+                                    : (long?)null,
+                            SpreadsheetQuoteId = CurrentSpreadsheetQuoteId,
+                            LineNo = line.LineNo,
+                            Description = line.Description,
+                            Brand = line.Brand,
+                            Product = line.Product,
+                            ProductCode = line.ProductCode,
+                            Design = line.DesignCode,
+                            DesignName = line.DesignName,
+                            InkType = line.InkType,
+                            Coating = line.Coating,
+                            PrintSurface = line.PrintSurface,
+                            SellUom = line.SellUom,
+                            TotalQty = line.TotalQty,
+                            WidthIn = line.WidthIn,
+                            HeightIn = line.HeightIn,
+                            SqFt = line.SqFt,
+                            BasePricePerSqFt = line.BasePricePerSqFt,
+                            BasePrice = line.BasePrice,
+                            RushFlag = line.RushFlag,
+                            DesignServiceFlag = line.DesignServiceFlag,
+                            ColorMatchFlag = line.ColorMatchFlag,
+                            StrikeFlag = line.StrikeFlag,
+                            PartsFlag = line.PartsFlag,
+                            ServiceTotal = line.ServiceTotal,
+                            UnitPrice = line.UnitPrice,
+                            ExtendedPrice = line.ExtendedPrice,
+                            Department = line.Department,
+                            PromiseRisk = line.PromiseRisk,
+                            Notes = line.Notes
+                        },
+                        commandType: System.Data.CommandType.StoredProcedure);
+
+                line.SpreadsheetQuoteLineId = savedLine.SpreadsheetQuoteLineId;
+                keepIds.Add(savedLine.SpreadsheetQuoteLineId);
+
+                await SavePartsForLineAsync(conn, line);
+            }
+
+            await conn.ExecuteAsync(
+                "dbo.usp_SpreadsheetQuoteLines_DeleteMissing",
+                new
+                {
+                    SpreadsheetQuoteId = CurrentSpreadsheetQuoteId,
+                    KeepLineIds = string.Join(",", keepIds)
+                },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+            await LoadLinkedSalesOrderInfoAsync();
+            await LoadPendingRevisionChangeInfoAsync();
+            await LoadPendingRevisionStatusAsync();
+        await LoadRevisionStatusSummaryAsync();
+        await LoadPendingRevisionStatusAsync();
+        await LoadRevisionStatusSummaryAsync();
+
+            SaveMessage = $"Quote {Header.EstimateNumber} saved successfully.";
+
+            if (QuoteId is null || QuoteId.Value != CurrentSpreadsheetQuoteId)
+            {
+                Nav.NavigateTo($"/quotes/spreadsheet-workspace/{CurrentSpreadsheetQuoteId}", forceLoad: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private void RemoveDetailLine(ProductDetailLine row)
+    {
+        if (DetailLines.Count <= 1)
+            return;
+
+        DetailLines.Remove(row);
+
+        var newLineNo = 1;
+
+        foreach (var line in DetailLines.OrderBy(x => x.LineNo).ToList())
+        {
+            var oldLineNo = line.LineNo;
+
+            line.LineNo = newLineNo;
+
+            if (CollapsedRows.Remove(oldLineNo))
+            {
+                CollapsedRows.Add(newLineNo);
+            }
+
+            newLineNo++;
+        }
+
+        Recalculate();
+    }
+    private void OpenLastRevision()
+    {
+        var revisionId =
+            RevisionSummary?.LastSalesOrderRevisionId
+            ?? PendingRevision?.SalesOrderRevisionId;
+
+        if (revisionId is long id)
+        {
+            Nav.NavigateTo($"/sales-orders/revisions/{id}");
+        }
+    }
+
+    private void OpenPendingRevision()
+    {
+        var revisionId =
+            RevisionSummary?.PendingSalesOrderRevisionId
+            ?? PendingRevision?.SalesOrderRevisionId;
+
+        if (revisionId is long id)
+        {
+            Nav.NavigateTo($"/sales-orders/revisions/{id}");
+        }
+    }
+    private async Task CreateRevisionAsync()
+    {
+        SaveMessage = "";
+        ErrorMessage = "";
+
+        try
+        {
+            if (LinkedSalesOrder is null)
+            {
+                ErrorMessage = "No linked Sales Order was found.";
+                return;
+            }
+
+            if (!LinkedSalesOrder.ProductionOrderId.HasValue)
+            {
+                ErrorMessage = "This Sales Order has not been released to Production. Use Update Sales Order instead.";
+                return;
+            }
+
+            await SaveQuoteAsync();
+
+            using var conn = GetConnection();
+
+            var parameters = new DynamicParameters();
+
+            parameters.Add("@SpreadsheetQuoteId", CurrentSpreadsheetQuoteId);
+            parameters.Add("@User", "ERP");
+            parameters.Add(
+                "@SalesOrderRevisionId",
+                dbType: DbType.Int64,
+                direction: ParameterDirection.Output);
+
+            await conn.ExecuteAsync(
+                "dbo.usp_SpreadsheetQuote_CreateSalesOrderRevision",
+                parameters,
+                commandType: System.Data.CommandType.StoredProcedure);
+
+            var revisionId = parameters.Get<long>("@SalesOrderRevisionId");
+
+            await LoadLinkedSalesOrderInfoAsync();
+            await LoadPendingRevisionChangeInfoAsync();
+            await LoadPendingRevisionStatusAsync();
+        await LoadRevisionStatusSummaryAsync();
+        await LoadPendingRevisionStatusAsync();
+        await LoadRevisionStatusSummaryAsync();
+
+            SaveMessage = $"Revision #{revisionId} created for Sales Order {LinkedSalesOrder?.SalesOrderNumber}. The released Sales Order was not overwritten.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+    private async Task UpdateLinkedSalesOrderAsync()
+    {
+        SaveMessage = "";
+        ErrorMessage = "";
+
+        try
+        {
+            if (LinkedSalesOrder is null)
+            {
+                ErrorMessage = "No linked Sales Order was found.";
+                return;
+            }
+
+            if (LinkedSalesOrder.ProductionOrderId.HasValue)
+            {
+                ErrorMessage = "This Sales Order has already been released to Production. Create a revision/change order instead.";
+                return;
+            }
+
+            await SaveQuoteAsync();
+
+            using var conn = GetConnection();
+
+            var parameters = new DynamicParameters();
+
+            parameters.Add("@SpreadsheetQuoteId", CurrentSpreadsheetQuoteId);
+            parameters.Add("@User", "ERP");
+            parameters.Add(
+                "@SalesOrderSyncAuditId",
+                dbType: DbType.Int64,
+                direction: ParameterDirection.Output);
+
+            await conn.ExecuteAsync(
+                "dbo.usp_SpreadsheetQuote_SyncSalesOrder",
+                parameters,
+                commandType: System.Data.CommandType.StoredProcedure);
+
+            var auditId = parameters.Get<long>("@SalesOrderSyncAuditId");
+
+            await LoadLinkedSalesOrderInfoAsync();
+            await LoadPendingRevisionChangeInfoAsync();
+            await LoadPendingRevisionStatusAsync();
+        await LoadRevisionStatusSummaryAsync();
+        await LoadPendingRevisionStatusAsync();
+        await LoadRevisionStatusSummaryAsync();
+
+            SaveMessage = $"Sales Order {LinkedSalesOrder?.SalesOrderNumber} updated from quote. Audit #{auditId}.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+    private void ApplyCustomerPO()
+    {
+        SaveMessage = "";
+        ErrorMessage = "";
+
+        if (CurrentSpreadsheetQuoteId <= 0)
+        {
+            ErrorMessage = "Save the quote before applying a customer PO.";
+            return;
+        }
+
+        Nav.NavigateTo($"/quotes/{CurrentSpreadsheetQuoteId}/po-reconciliation");
+    }
+    private async Task ConvertToSalesOrderAsync()
+    {
+        SaveMessage = "";
+        ErrorMessage = "";
+
+        try
+        {
+            if (!ValidateQuoteHeader(requireProductLine: true))
+            {
+                ErrorMessage = "Quote is missing required fields and cannot be converted.";
+                return;
+            }
+
+            await SaveQuoteAsync();
+
+            using var conn = GetConnection();
+
+            var result =
+                await conn.QueryFirstAsync<SalesOrderConversionResult>(
+                    "dbo.usp_SpreadsheetQuote_ConvertToSalesOrder",
+                    new { SpreadsheetQuoteId = CurrentSpreadsheetQuoteId },
+                    commandType: System.Data.CommandType.StoredProcedure);
+
+            SaveMessage =
+                $"Quote converted successfully to Sales Order {result.SalesOrderNumber}.";
+
+            Header.Status = "CONVERTED";
+
+            Nav.NavigateTo("/sales-orders", forceLoad: false);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task LoadPricing()
+    {
+        using var conn = GetConnection();
+
+        BasePricing =
+            (await conn.QueryAsync<BasePricingTier>(
+                "SELECT * FROM dbo.vw_QuoteBasePricing"))
+            .ToList();
+
+        ServicePricing =
+            (await conn.QueryAsync<QuoteServicePricingRow>(
+                "SELECT * FROM dbo.vw_QuoteServicePricing"))
+            .ToList();
+    }
+
+    private void AddDetailLine()
+    {
+        DetailLines.Add(NewBlankLine(DetailLines.Count + 1));
+        Recalculate();
+    }
+
+    private void DuplicateLastDetailLine()
+    {
+        var last = DetailLines.LastOrDefault();
+
+        if (last is null)
+        {
+            AddDetailLine();
+            return;
+        }
+
+        DetailLines.Add(new ProductDetailLine
+        {
+            LineNo = DetailLines.Count + 1,
+            Description = last.Description,
+            BrandOptionId = last.BrandOptionId,
+            Brand = last.Brand,
+            DesignOptionId = last.DesignOptionId,
+            DesignCode = last.DesignCode,
+            DesignName = last.DesignName,
+            Design = last.Design,
+            DesignSearchText = last.DesignSearchText,
+            ProductTypeOptionId = last.ProductTypeOptionId,
+            ProductTypeName = last.ProductTypeName,
+            SubstrateName = last.SubstrateName,
+            Product = last.Product,
+            ProductCode = last.ProductCode,
+            SellUom = last.SellUom,
+            InkType = last.InkType,
+            Coating = last.Coating,
+            PrintSurface = last.PrintSurface,
+            TotalQty = last.TotalQty,
+            WidthIn = last.WidthIn,
+            HeightIn = last.HeightIn,
+            RushFlag = last.RushFlag,
+            DesignServiceFlag = last.DesignServiceFlag,
+            ColorMatchFlag = last.ColorMatchFlag,
+            StrikeFlag = last.StrikeFlag,
+            PartsFlag = last.PartsFlag,
+            PartsModeUserOverridden = last.PartsModeUserOverridden,
+            Department = last.Department,
+            Notes = last.Notes,
+            DesignOptions = last.DesignOptions.ToList(),
+            ProductTypeOptions = last.ProductTypeOptions.ToList(),
+            SubstrateOptions = last.SubstrateOptions.ToList(),
+            SellUomOptions = last.SellUomOptions.ToList(),
+            InkTypeOptions = last.InkTypeOptions.ToList(),
+            CoatingOptions = last.CoatingOptions.ToList(),
+            PrintSurfaceOptions = last.PrintSurfaceOptions.ToList(),
+            Parts = last.Parts
+                .Select((p, index) => new SpreadsheetQuoteLinePartModel
+                {
+                    PartNo = index + 1,
+                    PartDescription = p.PartDescription,
+                    WidthIn = p.WidthIn,
+                    HeightIn = p.HeightIn,
+                    PartQuantity = p.PartQuantity,
+                    Notes = p.Notes
+                })
+                .ToList()
+        });
+
+        Recalculate();
+    }
+
+    private void Recalculate()
+
+    {
+
+        foreach (var line in DetailLines)
+
+        {
+
+            if (IsDesignBlank(line))
+
+            {
+
+                line.SqFt = 0;
+
+                line.BasePricePerSqFt = 0;
+
+                line.BasePrice = 0;
+
+                line.ServiceTotal = 0;
+
+                line.UnitPrice = 0;
+
+                line.ExtendedPrice = 0;
+
+                line.PromiseRisk = "";
+
+                continue;
+
+            }
+
+
+            if (line.PartsFlag)
+
+            {
+
+                foreach (var part in line.Parts)
+
+                {
+
+                    PartChanged(part);
+
+                }
+
+
+                ClearLineDimensionsForParts(line);
+
+                line.SqFt = line.Parts.Sum(x => x.PartSqFt);
+
+            }
+
+            else
+
+            {
+
+                line.SqFt = (line.WidthIn * line.HeightIn) / 144m;
+
+            }
+
+
+            var pricing =
+
+                BasePricing.FirstOrDefault(x =>
+
+                    x.ProductCode == line.ProductCode
+
+                    && line.SqFt>= x.MinSqFt
+
+                    && line.SqFt < x.MaxSqFt);
+
+
+            line.BasePricePerSqFt = pricing?.BasePricePerSqFt ?? 0;
+
+            line.BasePrice = line.SqFt * line.BasePricePerSqFt;
+
+
+            line.ServiceTotal = 0;
+
+
+            if (line.RushFlag) line.ServiceTotal += GetServicePrice("RUSH");
+
+            if (line.DesignServiceFlag) line.ServiceTotal += GetServicePrice("DESIGN");
+
+            if (line.ColorMatchFlag) line.ServiceTotal += GetServicePrice("COLOR");
+
+            if (line.StrikeFlag) line.ServiceTotal += GetServicePrice("STRIKE");
+
+
+            var extendedQuantity = line.PartsFlag
+
+                ? 1
+
+                : (line.TotalQty <= 0 ? 0 : line.TotalQty);
+
+
+            line.UnitPrice = line.BasePrice + line.ServiceTotal;
+
+            line.ExtendedPrice = line.UnitPrice * extendedQuantity;
+
+
+            line.PromiseRisk =
+
+                line.SqFt> 100
+
+                    ? "HIGH"
+
+                    : line.SqFt> 40
+
+                        ? "MEDIUM"
+
+                        : "NORMAL";
+
+        }
+
+    }
+
+    private decimal GetServicePrice(string code)
+    {
+        return ServicePricing.FirstOrDefault(x => x.ServiceCode == code)?.FlatPrice ?? 0;
+    }
+
+    private string GetRiskClass(ProductDetailLine row)
+    {
+        return row.PromiseRisk switch
+        {
+            "HIGH" => "erp-danger",
+            "MEDIUM" => "erp-warning",
+            _ => "erp-locked"
+        };
+    }
+
+    private sealed class SalesOrderConversionResult
+    {
+        public long SalesOrderId { get; set; }
+        public string SalesOrderNumber { get; set; } = "";
+    }
+
+    private sealed class QuoteHeaderModel
+    {
+        public long SpreadsheetQuoteId { get; set; }
+        public string QuoteNumber { get; set; } = "";
+        public string EstimateNumber { get; set; } = "";
+        public string CustomerName { get; set; } = "";
+        public string ProjectName { get; set; } = "";
+        public DateTime QuoteDate { get; set; }
+        public string State { get; set; } = "";
+        public string Estimator { get; set; } = "";
+        public string SalesRep { get; set; } = "";
+        public decimal Freight { get; set; }
+        public decimal TaxPercent { get; set; }
+        public decimal Subtotal { get; set; }
+        public decimal TaxAmount { get; set; }
+        public decimal GrandTotal { get; set; }
+        public string Notes { get; set; } = "";
+        public string Status { get; set; } = "DRAFT";
+    }
+
+
+    private sealed class StateOption
+    {
+        public string Abbreviation { get; set; } = "";
+        public string Name { get; set; } = "";
+    }
+    private sealed class ProductDetailLine
+    {
+        public long SpreadsheetQuoteLineId { get; set; }
+        public long SpreadsheetQuoteId { get; set; }
+        public int LineNo { get; set; }
+
+        public string Description { get; set; } = "";
+
+        public int? BrandOptionId { get; set; }
+        public string Brand { get; set; } = "";
+
+        public int? DesignOptionId { get; set; }
+        public string DesignSearchText { get; set; } = "";
+        public string DesignCode { get; set; } = "";
+        public string DesignName { get; set; } = "";
+        public string Design { get; set; } = "";
+
+        public int? ProductTypeOptionId { get; set; }
+        public string ProductTypeName { get; set; } = "";
+
+        public string SubstrateName { get; set; } = "";
+
+        public string Product { get; set; } = "";
+        public string ProductCode { get; set; } = "";
+
+        public string SellUom { get; set; } = "";
+        public string InkType { get; set; } = "";
+        public string Coating { get; set; } = "";
+        public string PrintSurface { get; set; } = "";
+
+        public decimal TotalQty { get; set; }
+        public decimal WidthIn { get; set; }
+        public decimal HeightIn { get; set; }
+
+        public decimal SqFt { get; set; }
+        public decimal BasePricePerSqFt { get; set; }
+        public decimal BasePrice { get; set; }
+
+        public bool RushFlag { get; set; }
+        public bool DesignServiceFlag { get; set; }
+        public bool ColorMatchFlag { get; set; }
+        public bool StrikeFlag { get; set; }
+        public bool PartsFlag { get; set; }
+        public bool PartsModeUserOverridden { get; set; }
+
+        public decimal ServiceTotal { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal ExtendedPrice { get; set; }
+
+        public string Department { get; set; } = "";
+        public string PromiseRisk { get; set; } = "";
+        public string Notes { get; set; } = "";
+
+        public List<DesignOption> DesignOptions { get; set; } = new();
+        public List<ProductTypeOption> ProductTypeOptions { get; set; } = new();
+        public List<SubstrateOption> SubstrateOptions { get; set; } = new();
+        public List<SellUomOption> SellUomOptions { get; set; } = new();
+        public List<InkTypeOption> InkTypeOptions { get; set; } = new();
+        public List<CoatingOption> CoatingOptions { get; set; } = new();
+        public List<PrintSurfaceOption> PrintSurfaceOptions { get; set; } = new();
+        public List<SpreadsheetQuoteLinePartModel> Parts { get; set; } = new();
+    }
+
+    private sealed class SpreadsheetQuoteLinePartModel
+    {
+        public long SpreadsheetQuoteLinePartId { get; set; }
+        public long SpreadsheetQuoteLineId { get; set; }
+        public int? PartNo { get; set; }
+        public string PartDescription { get; set; } = "";
+        public decimal? WidthIn { get; set; }
+        public decimal? HeightIn { get; set; }
+        public decimal PartQuantity { get; set; } = 1;
+        public string DimCheckText { get; set; } = "";
+        public decimal PartSqFt { get; set; }
+        public decimal? PartOtherQty { get; set; }
+        public decimal? PartPricingUnits { get; set; }
+        public decimal? PartOtherQtySqFt { get; set; }
+        public string Notes { get; set; } = "";
+    }
+
+    private sealed class BrandOption
+    {
+        public int BrandOptionId { get; set; }
+        public string BrandName { get; set; } = "";
+    }
+
+    private sealed class DesignOption
+    {
+        public int DesignOptionId { get; set; }
+        public int? BrandOptionId { get; set; }
+        public string BrandName { get; set; } = "";
+        public string DesignCode { get; set; } = "";
+        public string DesignName { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+    }
+
+    private sealed class ProductTypeOption
+    {
+        public int ProductTypeOptionId { get; set; }
+        public string ProductTypeName { get; set; } = "";
+    }
+
+    private sealed class SubstrateOption
+    {
+        public int SubstrateOptionId { get; set; }
+        public string SubstrateName { get; set; } = "";
+        public int? InventoryItemId { get; set; }
+        public string ItemCode { get; set; } = "";
+    }
+
+    private sealed class SellUomOption
+    {
+        public int SellUomOptionId { get; set; }
+        public string SellUomName { get; set; } = "";
+        public string PricingBasis { get; set; } = "";
+    }
+
+    private sealed class InkTypeOption
+    {
+        public int InkTypeOptionId { get; set; }
+        public string InkTypeName { get; set; } = "";
+    }
+
+    private sealed class CoatingOption
+    {
+        public int CoatingOptionId { get; set; }
+        public string CoatingName { get; set; } = "";
+    }
+
+    private sealed class PrintSurfaceOption
+    {
+        public int PrintSurfaceOptionId { get; set; }
+        public string PrintSurfaceName { get; set; } = "";
+    }
+
+    private sealed class QuoteConfigDefault
+    {
+        public long ProductDefaultId { get; set; }
+        public int? CustomerId { get; set; }
+        public int? BrandOptionId { get; set; }
+        public string BrandName { get; set; } = "";
+        public int? DesignOptionId { get; set; }
+        public string DesignCode { get; set; } = "";
+        public string DesignName { get; set; } = "";
+        public int? ProductTypeOptionId { get; set; }
+        public string ProductTypeName { get; set; } = "";
+        public int? SubstrateOptionId { get; set; }
+        public string SubstrateName { get; set; } = "";
+        public int? InventoryItemId { get; set; }
+        public int? ItemId { get; set; }
+        public string ProductName { get; set; } = "";
+        public string Brand { get; set; } = "";
+        public string ProductType { get; set; } = "";
+        public string Product { get; set; } = "";
+        public string SellUom { get; set; } = "";
+        public string InkType { get; set; } = "";
+        public string Coating { get; set; } = "";
+        public string PrintSurface { get; set; } = "";
+        public bool StrikeOffFlag { get; set; }
+        public bool PartsFlag { get; set; }
+        public decimal? DefaultWidthIn { get; set; }
+        public decimal? DefaultHeightIn { get; set; }
+        public bool IsDefault { get; set; }
+    }
+
+    private sealed class BasePricingTier
+    {
+        public string ProductCode { get; set; } = "";
+        public decimal MinSqFt { get; set; }
+        public decimal MaxSqFt { get; set; }
+        public decimal BasePricePerSqFt { get; set; }
+    }
+
+    private sealed class QuoteServicePricingRow
+    {
+        public string ServiceCode { get; set; } = "";
+        public string ServiceDescription { get; set; } = "";
+        public decimal FlatPrice { get; set; }
+    }
+}

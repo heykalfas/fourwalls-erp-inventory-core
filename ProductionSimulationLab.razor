@@ -1,0 +1,440 @@
+@page "/production/simulation-lab"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Production Simulation Lab</PageTitle>
+
+<style>
+    .sim-shell {
+        padding: 22px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .sim-header {
+        background: linear-gradient(135deg,#111827,#0f766e);
+        color: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+
+    .summary-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+        gap:16px;
+        margin-bottom:22px;
+    }
+
+    .summary-card {
+        background:white;
+        border-radius:14px;
+        padding:18px;
+        box-shadow:0 2px 8px rgba(0,0,0,.08);
+        border-left:7px solid #0f766e;
+    }
+
+    .summary-label {
+        color:#666;
+        font-size:13px;
+        margin-bottom:8px;
+    }
+
+    .summary-value {
+        font-size:34px;
+        font-weight:800;
+    }
+
+    .sim-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(460px,1fr));
+        gap:18px;
+    }
+
+    .sim-card {
+        background:white;
+        border-radius:16px;
+        padding:20px;
+        box-shadow:0 3px 10px rgba(0,0,0,.08);
+        border-top:8px solid #6c757d;
+    }
+
+    .sim-minor {
+        border-top-color:#0d6efd;
+        background:#f4f8ff;
+    }
+
+    .sim-moderate {
+        border-top-color:#fd7e14;
+        background:#fff8f0;
+    }
+
+    .sim-major {
+        border-top-color:#198754;
+        background:#f4fff8;
+    }
+
+    .dept-title {
+        font-size:30px;
+        font-weight:800;
+    }
+
+    .dept-sub {
+        color:#666;
+        margin-top:4px;
+    }
+
+    .metric-grid {
+        display:grid;
+        grid-template-columns:repeat(2,1fr);
+        gap:12px;
+        margin-top:18px;
+    }
+
+    .metric-box {
+        background:#eef2f7;
+        border-radius:12px;
+        padding:12px;
+    }
+
+    .metric-label {
+        font-size:12px;
+        color:#666;
+    }
+
+    .metric-value {
+        font-size:22px;
+        font-weight:800;
+        margin-top:4px;
+    }
+
+    .improve-bar-wrap {
+        margin-top:18px;
+        background:#dee2e6;
+        border-radius:999px;
+        overflow:hidden;
+        height:28px;
+    }
+
+    .improve-bar {
+        height:28px;
+        color:white;
+        font-weight:800;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+    }
+
+    .bar-none { background:#6c757d; }
+    .bar-minor { background:#0d6efd; }
+    .bar-moderate { background:#fd7e14; }
+    .bar-major { background:#198754; }
+
+    .result-banner {
+        margin-top:18px;
+        border-radius:12px;
+        padding:14px;
+        text-align:center;
+        font-size:18px;
+        font-weight:800;
+    }
+
+    .result-none {
+        background:#e2e3e5;
+        color:#41464b;
+    }
+
+    .result-minor {
+        background:#cfe2ff;
+        color:#084298;
+    }
+
+    .result-moderate {
+        background:#fff3cd;
+        color:#664d03;
+    }
+
+    .result-major {
+        background:#d1e7dd;
+        color:#0f5132;
+    }
+</style>
+
+<div class="sim-shell">
+
+    <div class="sim-header">
+        <div style="font-size:14px; opacity:.85;">
+            APS What-If Planning + Throughput Optimization
+        </div>
+
+        <div style="font-size:40px; font-weight:800;">
+            🧪 Production Simulation Lab
+        </div>
+
+        <div style="margin-top:8px;">
+            What-if modeling for added labor, capacity improvement, queue reduction, and bottleneck relief.
+        </div>
+
+        <div style="margin-top:12px; font-size:13px; opacity:.8;">
+            Last Refresh:
+            @LastRefresh.ToString("MM/dd/yyyy")
+            |
+            Auto Refresh:
+            Every @RefreshSeconds seconds
+        </div>
+    </div>
+
+    <div style="margin-bottom:18px;">
+        <button @onclick="LoadAsync">Refresh Now</button>
+    </div>
+
+    <div class="summary-grid">
+
+        <div class="summary-card">
+            <div class="summary-label">Departments Simulated</div>
+            <div class="summary-value">@Rows.Count</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#198754;">
+            <div class="summary-label">Major Improvements</div>
+            <div class="summary-value">@Rows.Count(x => x.SimulationResult == "MAJOR_IMPROVEMENT")</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#fd7e14;">
+            <div class="summary-label">Moderate Improvements</div>
+            <div class="summary-value">@Rows.Count(x => x.SimulationResult == "MODERATE_IMPROVEMENT")</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#0d6efd;">
+            <div class="summary-label">Avg Improvement</div>
+            <div class="summary-value">
+                @(Rows.Any() ? Rows.Average(x => x.ImprovementPercent).ToString("N1") : "0")%
+            </div>
+        </div>
+
+    </div>
+
+    <div class="sim-grid">
+
+        @foreach (var row in Rows.OrderByDescending(x => x.ImprovementPercent))
+        {
+            <div class="@GetCardClass(row)">
+
+                <div class="dept-title">@row.DepartmentName</div>
+                <div class="dept-sub">@row.DepartmentCode</div>
+
+                <div class="metric-grid">
+
+                    <div class="metric-box">
+                        <div class="metric-label">Current Days Work</div>
+                        <div class="metric-value">@row.ProjectedDaysOfWork.ToString("N2")</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Simulated Days Work</div>
+                        <div class="metric-value">@row.SimulatedProjectedDays.ToString("N2")</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Open Steps</div>
+                        <div class="metric-value">@row.TotalOpenSteps</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Queued</div>
+                        <div class="metric-value">@row.QueuedSteps</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Current Operators</div>
+                        <div class="metric-value">@row.ActiveOperators</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Added Operators</div>
+                        <div class="metric-value">+@row.SimulatedAdditionalOperators</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Current Capacity Min</div>
+                        <div class="metric-value">@row.DailyCapacityMinutes.ToString("N0")</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Sim Capacity Min</div>
+                        <div class="metric-value">@row.SimulatedCapacityMinutes.ToString("N0")</div>
+                    </div>
+
+                </div>
+
+                <div class="improve-bar-wrap">
+                    <div class="improve-bar @GetBarClass(row)"
+                         style="width:@ClampPercent(row.ImprovementPercent)%">
+                        @row.ImprovementPercent.ToString("N1")%
+                    </div>
+                </div>
+
+                <div class="@GetBannerClass(row)">
+                    @if (row.SimulationResult == "MAJOR_IMPROVEMENT")
+                    {
+                        <span>✅ MAJOR IMPROVEMENT FROM ADDED LABOR</span>
+                    }
+                    else if (row.SimulationResult == "MODERATE_IMPROVEMENT")
+                    {
+                        <span>⚠ MODERATE IMPROVEMENT</span>
+                    }
+                    else if (row.SimulationResult == "MINOR_IMPROVEMENT")
+                    {
+                        <span>🔵 MINOR IMPROVEMENT</span>
+                    }
+                    else
+                    {
+                        <span>➖ NO MEANINGFUL IMPROVEMENT</span>
+                    }
+                </div>
+
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+    private List<SimulationRow> Rows = new();
+
+    private DateTime LastRefresh = DateTime.Now;
+    private int RefreshSeconds = 15;
+
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn =
+            new SqlConnection(Config.GetConnectionString("ERP"));
+
+        var sql = @"
+SELECT *
+FROM dbo.vw_ProductionSimulationEngine
+ORDER BY
+    ImprovementPercent DESC
+";
+
+        var rows =
+            await conn.QueryAsync<SimulationRow>(sql);
+
+        Rows = rows.ToList();
+
+        LastRefresh = DateTime.Now;
+    }
+
+    private string GetCardClass(SimulationRow row)
+    {
+        return row.SimulationResult switch
+        {
+            "MAJOR_IMPROVEMENT" => "sim-card sim-major",
+            "MODERATE_IMPROVEMENT" => "sim-card sim-moderate",
+            "MINOR_IMPROVEMENT" => "sim-card sim-minor",
+            _ => "sim-card"
+        };
+    }
+
+    private string GetBarClass(SimulationRow row)
+    {
+        return row.SimulationResult switch
+        {
+            "MAJOR_IMPROVEMENT" => "bar-major",
+            "MODERATE_IMPROVEMENT" => "bar-moderate",
+            "MINOR_IMPROVEMENT" => "bar-minor",
+            _ => "bar-none"
+        };
+    }
+
+    private string GetBannerClass(SimulationRow row)
+    {
+        return row.SimulationResult switch
+        {
+            "MAJOR_IMPROVEMENT" => "result-banner result-major",
+            "MODERATE_IMPROVEMENT" => "result-banner result-moderate",
+            "MINOR_IMPROVEMENT" => "result-banner result-minor",
+            _ => "result-banner result-none"
+        };
+    }
+
+    private decimal ClampPercent(decimal value)
+    {
+        if (value < 0)
+            return 0;
+
+        if (value > 100)
+            return 100;
+
+        return value;
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class SimulationRow
+    {
+        public string DepartmentCode { get; set; } = "";
+        public string DepartmentName { get; set; } = "";
+
+        public int TotalOpenSteps { get; set; }
+        public int QueuedSteps { get; set; }
+        public int RunningSteps { get; set; }
+        public int HoldSteps { get; set; }
+
+        public int ActiveOperators { get; set; }
+
+        public decimal CapacityLoadPercent { get; set; }
+
+        public decimal DailyCapacityMinutes { get; set; }
+
+        public decimal ProjectedDaysOfWork { get; set; }
+
+        public string PredictedFlowStatus { get; set; } = "";
+
+        public int PredictedRiskScore { get; set; }
+
+        public string RecommendedAction { get; set; } = "";
+
+        public int SimulatedAdditionalOperators { get; set; }
+
+        public decimal SimulatedCapacityMinutes { get; set; }
+
+        public decimal SimulatedProjectedDays { get; set; }
+
+        public decimal ImprovementPercent { get; set; }
+
+        public string SimulationResult { get; set; } = "";
+    }
+}

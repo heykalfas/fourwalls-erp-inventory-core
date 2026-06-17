@@ -1,0 +1,137 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+@if (Loading)
+{
+    <span class="shipping-gate-pill shipping-gate-none">Loading...</span>
+}
+else if (!string.IsNullOrWhiteSpace(ErrorMessage))
+{
+    <span class="shipping-gate-pill shipping-gate-blocked" title="@ErrorMessage">Error</span>
+}
+else if (Status is null || Status.LatestAppliedRevisionNo is null)
+{
+    <span class="shipping-gate-pill shipping-gate-none" title="No applied revision exists. Shipment can continue.">
+        No Applied Revision
+    </span>
+}
+else if (Status.RequiresAcknowledgement)
+{
+    <span class="shipping-gate-pill shipping-gate-blocked" title="@Status.GateMessage">
+        Needs Revision Ack
+    </span>
+}
+else if (Status.RequiresPacketPrint)
+{
+    <span class="shipping-gate-pill shipping-gate-warning" title="@Status.GateMessage">
+        Needs Packet Print
+    </span>
+}
+else if (Status.ShipmentBlocked)
+{
+    <span class="shipping-gate-pill shipping-gate-blocked" title="@Status.GateMessage">
+        Blocked
+    </span>
+}
+else
+{
+    <span class="shipping-gate-pill shipping-gate-ready" title="@Status.GateMessage">
+        Ready to Ship
+    </span>
+}
+
+@code {
+    [Parameter]
+    public long ProductionOrderId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private ShipmentGateStatus? Status;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadStatusAsync();
+    }
+
+    private async Task LoadStatusAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Status = null;
+
+        try
+        {
+            if (ProductionOrderId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            Status =
+                await conn.QueryFirstOrDefaultAsync<ShipmentGateStatus>(
+                    "dbo.usp_ProductionShipmentGate_GetStatus",
+                    new { ProductionOrderId },
+                    commandType: System.Data.CommandType.StoredProcedure);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private sealed class ShipmentGateStatus
+    {
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+
+        public long? LatestMatchingPrintAuditId { get; set; }
+        public string? LatestMatchingPrintedBy { get; set; }
+        public DateTime? LatestMatchingPrintedAt { get; set; }
+        public string? LatestMatchingPrintStatus { get; set; }
+
+        public bool RequiresAcknowledgement { get; set; }
+        public bool RequiresPacketPrint { get; set; }
+        public bool ShipmentBlocked { get; set; }
+        public string? GateMessage { get; set; }
+    }
+}

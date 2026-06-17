@@ -1,0 +1,320 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+<style>
+    .so-revision-panel {
+        margin-top: 22px;
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 16px;
+    }
+
+    .so-revision-panel h2 {
+        margin-top: 0;
+        margin-bottom: 12px;
+        font-size: 22px;
+    }
+
+    .so-revision-grid {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .so-revision-grid th {
+        background: #0b5d2a;
+        color: white;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .so-revision-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .so-revision-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .so-revision-status {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .so-revision-status.pending {
+        background: #fff3cd;
+        color: #664d03;
+        border-color: #ffecb5;
+    }
+
+    .so-revision-status.approved {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .so-revision-status.rejected {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .so-revision-status.applied {
+        background: #cff4fc;
+        color: #055160;
+        border-color: #b6effb;
+    }
+
+    .so-revision-muted {
+        color: #666;
+    }
+
+    .so-revision-error {
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+
+    .so-revision-open-link {
+        display: inline-block;
+        padding: 4px 8px;
+        border: 1px solid #111;
+        color: #111;
+        text-decoration: none;
+        background: #f8f9fa;
+    }
+
+    .so-revision-open-link:hover {
+        background: #e9ecef;
+        text-decoration: none;
+    }
+</style>
+
+<div class="so-revision-panel">
+    <h2>Revision History</h2>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="so-revision-error">@ErrorMessage</div>
+    }
+    else if (Loading)
+    {
+        <p>Loading revisions...</p>
+    }
+    else if (Revisions.Count == 0)
+    {
+        <p class="so-revision-muted">No revisions found for this Sales Order.</p>
+    }
+    else
+    {
+        <table class="so-revision-grid">
+            <thead>
+                <tr>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("REVISION")'>Revision # @SortIndicator("REVISION")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("STATUS")'>Status @SortIndicator("STATUS")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("CREATED")'>Created @SortIndicator("CREATED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("CREATED_BY")'>Created By @SortIndicator("CREATED_BY")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("APPROVED")'>Approved @SortIndicator("APPROVED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("APPLIED")'>Applied @SortIndicator("APPLIED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("REASON")'>Reason @SortIndicator("REASON")</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var revision in SortedRevisions)
+                {
+                    <tr>
+                        <td>@revision.RevisionNo</td>
+                        <td>
+                            <span class="@GetStatusClass(revision.RevisionStatus)">
+                                @revision.RevisionStatus
+                            </span>
+                        </td>
+                        <td>@revision.CreatedAt.ToString("MM/dd/yyyy")</td>
+                        <td>@revision.CreatedBy</td>
+                        <td>@(revision.ApprovedAt.HasValue ? revision.ApprovedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                        <td>@(revision.AppliedAt.HasValue ? revision.AppliedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                        <td>@revision.RevisionReason</td>
+                        <td>
+                            <a class="so-revision-open-link" href="/sales-orders/revisions/@revision.SalesOrderRevisionId">Open</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long SalesOrderId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+
+    private List<SalesOrderRevisionPanelItem> Revisions = new();
+
+    private string CurrentSort = "REVISION";
+    private bool SortAscending = false;
+
+
+    private IEnumerable<SalesOrderRevisionPanelItem> SortedRevisions
+    {
+        get
+        {
+            IEnumerable<SalesOrderRevisionPanelItem> query = Revisions;
+
+            query = CurrentSort switch
+            {
+                "REVISION" => SortAscending ? query.OrderBy(x => x.RevisionNo) : query.OrderByDescending(x => x.RevisionNo),
+                "STATUS" => SortAscending ? query.OrderBy(x => x.RevisionStatus) : query.OrderByDescending(x => x.RevisionStatus),
+                "CREATED" => SortAscending ? query.OrderBy(x => x.CreatedAt) : query.OrderByDescending(x => x.CreatedAt),
+                "CREATED_BY" => SortAscending ? query.OrderBy(x => x.CreatedBy) : query.OrderByDescending(x => x.CreatedBy),
+                "APPROVED" => SortAscending ? query.OrderBy(x => x.ApprovedAt) : query.OrderByDescending(x => x.ApprovedAt),
+                "APPLIED" => SortAscending ? query.OrderBy(x => x.AppliedAt) : query.OrderByDescending(x => x.AppliedAt),
+                "REASON" => SortAscending ? query.OrderBy(x => x.RevisionReason) : query.OrderByDescending(x => x.RevisionReason),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortRows(string column)
+    {
+        if (string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            SortAscending = !SortAscending;
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadRevisionsAsync();
+    }
+
+    private async Task LoadRevisionsAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Revisions = new();
+
+        try
+        {
+            if (SalesOrderId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            var sql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT",
+                "    r.SalesOrderRevisionId,",
+                "    r.SalesOrderId,",
+                "    r.SpreadsheetQuoteId,",
+                "    r.RevisionNo,",
+                "    r.RevisionStatus,",
+                "    r.RevisionReason,",
+                "    r.CreatedBy,",
+                "    r.CreatedAt,",
+                "    r.ApprovedBy,",
+                "    r.ApprovedAt,",
+                "    r.AppliedBy,",
+                "    r.AppliedAt",
+                "FROM dbo.SalesOrderRevision r",
+                "WHERE r.SalesOrderId = @SalesOrderId",
+                "ORDER BY",
+                "    r.SalesOrderRevisionId DESC"
+            });
+
+            Revisions =
+                (await conn.QueryAsync<SalesOrderRevisionPanelItem>(
+                    sql,
+                    new { SalesOrderId }))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Revisions = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string GetStatusClass(string? status)
+    {
+        return status?.ToUpperInvariant() switch
+        {
+            "PENDING" => "so-revision-status pending",
+            "APPROVED" => "so-revision-status approved",
+            "REJECTED" => "so-revision-status rejected",
+            "APPLIED" => "so-revision-status applied",
+            _ => "so-revision-status"
+        };
+    }
+
+    private sealed class SalesOrderRevisionPanelItem
+    {
+        public long SalesOrderRevisionId { get; set; }
+        public long SalesOrderId { get; set; }
+        public long SpreadsheetQuoteId { get; set; }
+        public int RevisionNo { get; set; }
+        public string? RevisionStatus { get; set; }
+        public string? RevisionReason { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? ApprovedBy { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+        public string? AppliedBy { get; set; }
+        public DateTime? AppliedAt { get; set; }
+    }
+}

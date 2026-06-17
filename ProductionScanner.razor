@@ -1,0 +1,808 @@
+@page "/production/scanner"
+@rendermode InteractiveServer
+
+@implements IAsyncDisposable
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+
+<PageTitle>Production Scanner</PageTitle>
+
+<style>
+    .scanner-shell {
+        max-width: 1400px;
+        margin: auto;
+    }
+
+    .scanner-header {
+        background: linear-gradient(135deg,#0d6efd,#084298);
+        color: white;
+        padding: 24px;
+        border-radius: 14px;
+        margin-bottom: 18px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.15);
+    }
+
+    .scanner-box {
+        border: 2px solid #0d6efd;
+        border-radius: 14px;
+        padding: 24px;
+        background: white;
+        margin-bottom: 18px;
+    }
+
+    .scan-input {
+        width: 100%;
+        font-size: 34px;
+        padding: 18px;
+        border: 3px solid #0d6efd;
+        border-radius: 12px;
+        font-weight: 700;
+    }
+
+    .login-input {
+        width: 100%;
+        padding: 12px;
+        border: 2px solid #ccc;
+        border-radius: 8px;
+        font-size: 16px;
+    }
+
+    .camera-video {
+        width: 100%;
+        max-width: 720px;
+        border: 4px solid #0d6efd;
+        border-radius: 14px;
+        background: #111;
+        margin-top: 14px;
+        min-height: 420px;
+    }
+
+    .action-btn {
+        border: none;
+        border-radius: 10px;
+        padding: 14px 20px;
+        color: white;
+        font-weight: 700;
+        min-width: 140px;
+        font-size: 16px;
+    }
+
+    .action-start {
+        background: #0d6efd;
+    }
+
+    .action-complete {
+        background: #198754;
+    }
+
+    .action-reset {
+        background: #dc3545;
+    }
+
+    .action-reopen {
+        background: #fd7e14;
+    }
+
+    .action-resolve {
+        background: #6c757d;
+    }
+
+    .action-camera {
+        background: #6610f2;
+    }
+
+    .action-login {
+        background: #198754;
+    }
+
+    .action-logout {
+        background: #dc3545;
+    }
+
+    .status-good {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+        padding: 14px;
+        border-radius: 10px;
+        margin-bottom: 14px;
+    }
+
+    .status-bad {
+        background: #f8d7da;
+        color: #842029;
+        border: 1px solid #f5c2c7;
+        padding: 14px;
+        border-radius: 10px;
+        margin-bottom: 14px;
+    }
+
+    .scan-card {
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        padding: 16px;
+        margin-bottom: 12px;
+        background: white;
+    }
+
+    .scan-label {
+        color: #666;
+        font-size: 12px;
+        margin-bottom: 4px;
+    }
+
+    .scan-value {
+        font-weight: 700;
+        margin-bottom: 10px;
+    }
+
+    .history-table th {
+        background: #f5f5f5;
+    }
+
+    .operator-banner {
+        background:#212529;
+        color:white;
+        padding:14px;
+        border-radius:10px;
+        margin-bottom:16px;
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+    }
+</style>
+
+<div class="scanner-shell">
+
+    <div class="scanner-header">
+        <div style="font-size:14px; opacity:.9;">
+            MES Shop Floor Scanner
+        </div>
+
+        <div style="font-size:38px; font-weight:700;">
+            📷 Production Scanner
+        </div>
+
+        <div style="margin-top:8px; font-size:14px;">
+            Scan travelers, routing labels, QR codes, and department workflow barcodes
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="status-bad">
+            <strong>Workflow Validation</strong>
+            <br />
+            @ErrorMessage
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(SuccessMessage))
+    {
+        <div class="status-good">
+            @SuccessMessage
+        </div>
+    }
+
+    @if (CurrentOperator is null)
+    {
+        <div class="scanner-box">
+
+            <div style="font-size:24px; font-weight:700; margin-bottom:20px;">
+                Operator Login
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+
+                <div>
+                    <div style="margin-bottom:6px; font-weight:700;">
+                        Operator Code
+                    </div>
+
+                    <input class="login-input"
+                           @bind="OperatorCode"
+                           placeholder="JSMITH" />
+                </div>
+
+                <div>
+                    <div style="margin-bottom:6px; font-weight:700;">
+                        PIN Code
+                    </div>
+
+                    <input class="login-input"
+                           type="password"
+                           @bind="OperatorPin"
+                           placeholder="1234" />
+                </div>
+
+            </div>
+
+            <div style="margin-top:18px;">
+                <button class="action-btn action-login"
+                        @onclick="LoginAsync">
+                    LOGIN
+                </button>
+            </div>
+
+            <div style="margin-top:24px; color:#666;">
+                Future Support:
+                badge scanning,
+                kiosk mode,
+                department auto-login,
+                labor tracking,
+                workstation assignment.
+            </div>
+
+        </div>
+    }
+    else
+    {
+        <div class="operator-banner">
+
+            <div>
+                <div style="font-size:12px; opacity:.85;">
+                    ACTIVE OPERATOR
+                </div>
+
+                <div style="font-size:20px; font-weight:700;">
+                    @CurrentOperator.FullName
+                </div>
+
+                <div style="font-size:13px;">
+                    @CurrentOperator.OperatorCode
+                    |
+                    Default Dept:
+                    @CurrentOperator.DefaultDepartmentCode
+                </div>
+            </div>
+
+            <div>
+                <button class="action-btn action-logout"
+                        @onclick="Logout">
+                    LOGOUT
+                </button>
+            </div>
+
+        </div>
+
+        <div class="scanner-box">
+
+            <div style="margin-bottom:14px; font-size:22px; font-weight:700;">
+                Scan Input
+            </div>
+
+            <input class="scan-input"
+                   @bind="ScanCode"
+                   @bind:event="oninput"
+                   @onkeydown="HandleKeyDown"
+                   placeholder="SCAN ROUTE BARCODE..."
+                   autofocus />
+
+            <div style="margin-top:10px; color:#666; font-size:14px;">
+                Current Active Barcode:
+                <strong>@(string.IsNullOrWhiteSpace(LastResolvedScanCode) ? "NONE" : LastResolvedScanCode)</strong>
+            </div>
+
+            <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:18px;">
+
+                <button class="action-btn action-resolve"
+                        @onclick='() => ProcessScanAsync("RESOLVE")'>
+                    RESOLVE
+                </button>
+
+                <button class="action-btn action-start"
+                        @onclick='() => ProcessScanAsync("START")'>
+                    START
+                </button>
+
+                <button class="action-btn action-complete"
+                        @onclick='() => ProcessScanAsync("COMPLETE")'>
+                    COMPLETE
+                </button>
+
+                <button class="action-btn action-reset"
+                        @onclick='() => ProcessScanAsync("RESET")'>
+                    RESET
+                </button>
+
+                <button class="action-btn action-reopen"
+                        @onclick='() => ProcessScanAsync("REOPEN")'>
+                    REOPEN
+                </button>
+
+                @if (!CameraRunning)
+                {
+                    <button class="action-btn action-camera"
+                            @onclick="StartCameraAsync">
+                        OPEN CAMERA
+                    </button>
+                }
+                else
+                {
+                    <button class="action-btn action-reset"
+                            @onclick="StopCameraAsync">
+                        STOP CAMERA
+                    </button>
+                }
+
+            </div>
+
+            @if (CameraRunning)
+            {
+                <div id="production-camera-video"
+                     class="camera-video">
+                </div>
+
+                <div style="margin-top:10px; color:#666;">
+                    Point the camera at a QR code or Code128 barcode from the production traveler.
+                </div>
+            }
+
+        </div>
+
+        @if (Resolved is not null)
+        {
+            <div class="scanner-box">
+
+                <div style="font-size:22px; font-weight:700; margin-bottom:18px;">
+                    Scan Resolution
+                </div>
+
+                <div class="scan-card">
+
+                    <div class="scan-label">Quote #</div>
+                    <div class="scan-value">@DisplayTrace(Resolved.QuoteNumber)</div>
+
+                    <div class="scan-label">Sales Order</div>
+                    <div class="scan-value">@DisplayTrace(Resolved.SalesOrderNumber)</div>
+
+                    <div class="scan-label">Production Order</div>
+                    <div class="scan-value">@Resolved.ProductionOrderNumber</div>
+
+                    <div class="scan-label">Customer</div>
+                    <div class="scan-value">@DisplayTrace(Resolved.CustomerName)</div>
+
+                    <div class="scan-label">Project</div>
+                    <div class="scan-value">@DisplayTrace(Resolved.ProjectName)</div>
+
+                    <div class="scan-label">Line</div>
+                    <div class="scan-value">@Resolved.LineNo</div>
+
+                    <div class="scan-label">Department</div>
+                    <div class="scan-value">@Resolved.DepartmentName</div>
+
+                    <div class="scan-label">Status</div>
+                    <div class="scan-value">@Resolved.Status</div>
+
+                    <div class="scan-label">Product</div>
+                    <div class="scan-value">@Resolved.ProductName</div>
+
+                    <div class="scan-label">Dimensions</div>
+                    <div class="scan-value">
+                        @FormatDecimal2(Resolved.WidthIn)
+                        x
+                        @FormatDecimal2(Resolved.HeightIn)
+                    </div>
+
+                    <div class="scan-label">Qty</div>
+                    <div class="scan-value">@FormatDecimal1(Resolved.Quantity)</div>
+
+                    <div class="scan-label">Routing Barcode</div>
+                    <div class="scan-value">ROUTE:@Resolved.RoutingId</div>
+
+                </div>
+
+            </div>
+        }
+
+        <div class="scanner-box">
+
+            <div style="font-size:22px; font-weight:700; margin-bottom:18px;">
+                Recent Scan History
+            </div>
+
+            <table class="table history-table">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => SortScanHistory("TIME")'>Time @SortIndicator("TIME")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortScanHistory("SCAN_CODE")'>Scan Code @SortIndicator("SCAN_CODE")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortScanHistory("ACTION")'>Action @SortIndicator("ACTION")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortScanHistory("STATUS")'>Status @SortIndicator("STATUS")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortScanHistory("MESSAGE")'>Message @SortIndicator("MESSAGE")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortScanHistory("USER")'>User @SortIndicator("USER")</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var row in SortedScanHistory)
+                    {
+                        <tr>
+                            <td>@row.ScannedAt.ToString("MM/dd/yyyy")</td>
+                            <td>@row.ScanCode</td>
+                            <td>@row.ActionCode</td>
+                            <td>@row.ResultStatus</td>
+                            <td>@row.ResultMessage</td>
+                            <td>@row.ScannedBy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+        </div>
+    }
+
+</div>
+
+@code {
+    private string ScanCode = "";
+    private string LastResolvedScanCode = "";
+    private string SuccessMessage = "";
+    private string ErrorMessage = "";
+
+    private string OperatorCode = "";
+    private string OperatorPin = "";
+
+    private bool CameraRunning = false;
+    private DotNetObjectReference<ProductionScanner>? DotNetRef;
+
+    private OperatorUserDto? CurrentOperator;
+
+    private string ScanHistorySort = "TIME";
+    private bool ScanHistorySortAscending = false;
+
+    private ScanResolveDto? Resolved;
+    private List<ScanHistoryDto> ScanHistory = new();
+
+
+    private IEnumerable<ScanHistoryDto> SortedScanHistory
+    {
+        get
+        {
+            IEnumerable<ScanHistoryDto> query = ScanHistory;
+
+            query = ScanHistorySort switch
+            {
+                "TIME" => ScanHistorySortAscending ? query.OrderBy(x => x.ScannedAt) : query.OrderByDescending(x => x.ScannedAt),
+                "SCAN_CODE" => ScanHistorySortAscending ? query.OrderBy(x => x.ScanCode) : query.OrderByDescending(x => x.ScanCode),
+                "ACTION" => ScanHistorySortAscending ? query.OrderBy(x => x.ActionCode) : query.OrderByDescending(x => x.ActionCode),
+                "STATUS" => ScanHistorySortAscending ? query.OrderBy(x => x.ResultStatus) : query.OrderByDescending(x => x.ResultStatus),
+                "MESSAGE" => ScanHistorySortAscending ? query.OrderBy(x => x.ResultMessage) : query.OrderByDescending(x => x.ResultMessage),
+                "USER" => ScanHistorySortAscending ? query.OrderBy(x => x.ScannedBy) : query.OrderByDescending(x => x.ScannedBy),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortScanHistory(string column)
+    {
+        if (string.Equals(ScanHistorySort, column, StringComparison.OrdinalIgnoreCase))
+            ScanHistorySortAscending = !ScanHistorySortAscending;
+        else
+        {
+            ScanHistorySort = column;
+            ScanHistorySortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(ScanHistorySort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return ScanHistorySortAscending ? "▲" : "▼";
+    }
+
+    private static string DisplayTrace(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadHistoryAsync();
+    }
+
+    private SqlConnection GetConnection()
+    {
+        return new SqlConnection(
+            Config.GetConnectionString("ERP"));
+    }
+
+    private async Task LoginAsync()
+    {
+        ErrorMessage = "";
+        SuccessMessage = "";
+
+        try
+        {
+            using var conn = GetConnection();
+
+            var op =
+                await conn.QueryFirstOrDefaultAsync<OperatorUserDto>(
+                    "dbo.usp_OperatorUser_Validate",
+                    new
+                    {
+                        OperatorCode,
+                        PinCode = OperatorPin
+                    },
+                    commandType: System.Data.CommandType.StoredProcedure);
+
+            if (op is null)
+            {
+                ErrorMessage = "Invalid operator login.";
+                return;
+            }
+
+            CurrentOperator = op;
+
+            SuccessMessage =
+                $"Logged in as {op.FullName}.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private void Logout()
+    {
+        CurrentOperator = null;
+        ScanCode = "";
+        LastResolvedScanCode = "";
+        Resolved = null;
+
+        SuccessMessage = "Operator logged out.";
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await ProcessScanAsync("RESOLVE");
+        }
+    }
+
+    private async Task StartCameraAsync()
+    {
+        ErrorMessage = "";
+        SuccessMessage = "";
+
+        try
+        {
+            CameraRunning = true;
+
+            await Task.Delay(250);
+
+            DotNetRef =
+                DotNetObjectReference.Create(this);
+
+            await JS.InvokeVoidAsync(
+                "productionScanner.start",
+                "production-camera-video",
+                DotNetRef);
+
+            SuccessMessage = "Camera scanner started.";
+        }
+        catch (Exception ex)
+        {
+            CameraRunning = false;
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task StopCameraAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(
+                "productionScanner.stop");
+        }
+        catch
+        {
+        }
+
+        CameraRunning = false;
+
+        SuccessMessage = "Camera scanner stopped.";
+    }
+
+    [JSInvokable]
+    public async Task OnCameraScan(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+
+        if (value.Trim().Equals(
+            LastResolvedScanCode,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ScanCode = value.Trim();
+
+        await ProcessScanAsync("RESOLVE");
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ProcessScanAsync(string actionCode)
+    {
+        ErrorMessage = "";
+        SuccessMessage = "";
+
+        if (CurrentOperator is null)
+        {
+            ErrorMessage = "Operator login required.";
+            return;
+        }
+
+        var workingScanCode =
+            string.IsNullOrWhiteSpace(ScanCode)
+                ? LastResolvedScanCode
+                : ScanCode;
+
+        if (string.IsNullOrWhiteSpace(workingScanCode))
+        {
+            ErrorMessage = "Please scan a routing barcode.";
+            return;
+        }
+
+        try
+        {
+            using var conn = GetConnection();
+
+            var result =
+                await conn.QueryFirstOrDefaultAsync<ScanProcessResultDto>(
+                    "dbo.usp_ProductionScan_Process",
+                    new
+                    {
+                        ScanCode = workingScanCode,
+                        ActionCode = actionCode,
+                        User = CurrentOperator.OperatorCode,
+                        DeviceName = Environment.MachineName,
+                        StationName = "SHOP-FLOOR"
+                    },
+                    commandType: System.Data.CommandType.StoredProcedure);
+
+            if (result is not null)
+            {
+                SuccessMessage = result.ResultMessage;
+            }
+
+            var resolved =
+                await conn.QueryFirstOrDefaultAsync<ScanResolveDto>(
+                    "dbo.usp_ProductionScan_Resolve",
+                    new
+                    {
+                        ScanCode = workingScanCode
+                    },
+                    commandType: System.Data.CommandType.StoredProcedure);
+
+            Resolved = resolved;
+
+            LastResolvedScanCode = workingScanCode;
+
+            await LoadHistoryAsync();
+
+            ScanCode = "";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+
+            await LoadHistoryAsync();
+        }
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        using var conn = GetConnection();
+
+        var sql = @"
+SELECT TOP 50
+    ScanEventId,
+    ScanCode,
+    ActionCode,
+    ResultStatus,
+    ResultMessage,
+    ScannedBy,
+    ScannedAt
+FROM dbo.ProductionScanEvent
+ORDER BY ScanEventId DESC
+";
+
+        var rows =
+            await conn.QueryAsync<ScanHistoryDto>(sql);
+
+        ScanHistory = rows.ToList();
+    }
+
+    private string FormatDecimal2(decimal? value)
+    {
+        return value.HasValue
+            ? value.Value.ToString("N2")
+            : "0.00";
+    }
+
+    private string FormatDecimal1(decimal? value)
+    {
+        return value.HasValue
+            ? value.Value.ToString("N1")
+            : "0.0";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(
+                "productionScanner.stop");
+        }
+        catch
+        {
+        }
+
+        DotNetRef?.Dispose();
+    }
+
+    private sealed class OperatorUserDto
+    {
+        public long OperatorUserId { get; set; }
+        public string OperatorCode { get; set; } = "";
+        public string FullName { get; set; } = "";
+        public string PinCode { get; set; } = "";
+        public string BadgeBarcode { get; set; } = "";
+        public string DefaultDepartmentCode { get; set; } = "";
+    }
+
+    private sealed class ScanResolveDto
+    {
+        public long RoutingId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public string ProductionOrderNumber { get; set; } = "";
+        public string? SalesOrderNumber { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? CustomerName { get; set; }
+        public string? ProjectName { get; set; }
+        public long ProductionOrderLineId { get; set; }
+        public int LineNo { get; set; }
+        public string DepartmentCode { get; set; } = "";
+        public string DepartmentName { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string ProductName { get; set; } = "";
+        public decimal? WidthIn { get; set; }
+        public decimal? HeightIn { get; set; }
+        public decimal? Quantity { get; set; }
+    }
+
+    private sealed class ScanHistoryDto
+    {
+        public long ScanEventId { get; set; }
+        public string ScanCode { get; set; } = "";
+        public string ActionCode { get; set; } = "";
+        public string ResultStatus { get; set; } = "";
+        public string ResultMessage { get; set; } = "";
+        public string ScannedBy { get; set; } = "";
+        public DateTime ScannedAt { get; set; }
+    }
+
+    private sealed class ScanProcessResultDto
+    {
+        public string ResultStatus { get; set; } = "";
+        public string ResultMessage { get; set; } = "";
+        public long RoutingId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public long ProductionOrderLineId { get; set; }
+        public string DepartmentCode { get; set; } = "";
+    }
+}

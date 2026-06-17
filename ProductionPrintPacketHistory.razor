@@ -1,0 +1,293 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+<style>
+    .production-print-history-panel {
+        margin-top: 18px;
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 14px;
+    }
+
+    .production-print-history-panel h2 {
+        margin-top: 0;
+        margin-bottom: 10px;
+        font-size: 20px;
+    }
+
+    .production-print-history-grid {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .production-print-history-grid th {
+        background: #0b5d2a;
+        color: #ffffff;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .production-print-history-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .production-print-history-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .production-print-history-status {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        white-space: nowrap;
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .production-print-history-status.acknowledged {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .production-print-history-status.not-acknowledged {
+        background: #fff3cd;
+        color: #664d03;
+        border-color: #ffecb5;
+    }
+
+    .production-print-history-status.no-revision {
+        background: #e2e3e5;
+        color: #41464b;
+        border-color: #d3d6d8;
+    }
+
+    .production-print-history-muted {
+        color: #666;
+    }
+
+    .production-print-history-error {
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+</style>
+
+<div class="production-print-history-panel">
+    <h2>Production Packet Print History</h2>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="production-print-history-error">@ErrorMessage</div>
+    }
+    else if (Loading)
+    {
+        <p>Loading print history...</p>
+    }
+    else if (Rows.Count == 0)
+    {
+        <p class="production-print-history-muted">No production packet print history has been recorded yet.</p>
+    }
+    else
+    {
+        <table class="production-print-history-grid">
+            <thead>
+                <tr>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("PRINTED_AT")'>Printed At @SortIndicator("PRINTED_AT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("PRINTED_BY")'>Printed By @SortIndicator("PRINTED_BY")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("REVISION")'>Revision # @SortIndicator("REVISION")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("STATUS")'>Print Status @SortIndicator("STATUS")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("ACK_BY")'>Acknowledged By @SortIndicator("ACK_BY")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("ACK_AT")'>Acknowledged At @SortIndicator("ACK_AT")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in SortedRows)
+                {
+                    <tr>
+                        <td>@row.PrintedAt.ToString("MM/dd/yyyy")</td>
+                        <td>@row.PrintedBy</td>
+                        <td>@(row.LatestAppliedRevisionNo.HasValue ? row.LatestAppliedRevisionNo.Value.ToString() : "")</td>
+                        <td>
+                            <span class="@GetPrintStatusClass(row.PrintStatus)">
+                                @GetPrintStatusDisplay(row.PrintStatus)
+                            </span>
+                        </td>
+                        <td>@row.AcknowledgedBy</td>
+                        <td>@(row.AcknowledgedAt.HasValue ? row.AcknowledgedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long ProductionOrderId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private List<ProductionPrintPacketHistoryRow> Rows = new();
+
+    private string CurrentSort = "PRINTED_AT";
+    private bool SortAscending = false;
+
+
+    private IEnumerable<ProductionPrintPacketHistoryRow> SortedRows
+    {
+        get
+        {
+            IEnumerable<ProductionPrintPacketHistoryRow> query = Rows;
+
+            query = CurrentSort switch
+            {
+                "PRINTED_AT" => SortAscending ? query.OrderBy(x => x.PrintedAt) : query.OrderByDescending(x => x.PrintedAt),
+                "PRINTED_BY" => SortAscending ? query.OrderBy(x => x.PrintedBy) : query.OrderByDescending(x => x.PrintedBy),
+                "REVISION" => SortAscending ? query.OrderBy(x => x.LatestAppliedRevisionNo) : query.OrderByDescending(x => x.LatestAppliedRevisionNo),
+                "STATUS" => SortAscending ? query.OrderBy(x => x.PrintStatus) : query.OrderByDescending(x => x.PrintStatus),
+                "ACK_BY" => SortAscending ? query.OrderBy(x => x.AcknowledgedBy) : query.OrderByDescending(x => x.AcknowledgedBy),
+                "ACK_AT" => SortAscending ? query.OrderBy(x => x.AcknowledgedAt) : query.OrderByDescending(x => x.AcknowledgedAt),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortRows(string column)
+    {
+        if (string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            SortAscending = !SortAscending;
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadPrintHistoryAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadPrintHistoryAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadPrintHistoryAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Rows = new();
+
+        try
+        {
+            if (ProductionOrderId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            Rows =
+                (await conn.QueryAsync<ProductionPrintPacketHistoryRow>(
+                    "dbo.usp_ProductionPrintPacketAudit_GetForProductionOrder",
+                    new { ProductionOrderId },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Rows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string GetPrintStatusDisplay(string? status)
+    {
+        return status switch
+        {
+            "REVISION_ACKNOWLEDGED" => "Revision Acknowledged",
+            "REVISION_NOT_ACKNOWLEDGED" => "Revision Not Acknowledged",
+            "NO_APPLIED_REVISION" => "No Applied Revision",
+            _ => status ?? ""
+        };
+    }
+
+    private static string GetPrintStatusClass(string? status)
+    {
+        return status switch
+        {
+            "REVISION_ACKNOWLEDGED" => "production-print-history-status acknowledged",
+            "REVISION_NOT_ACKNOWLEDGED" => "production-print-history-status not-acknowledged",
+            "NO_APPLIED_REVISION" => "production-print-history-status no-revision",
+            _ => "production-print-history-status"
+        };
+    }
+
+    private sealed class ProductionPrintPacketHistoryRow
+    {
+        public long ProductionPrintPacketAuditId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+        public string? PrintStatus { get; set; }
+        public string? PrintedBy { get; set; }
+        public DateTime PrintedAt { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+    }
+}

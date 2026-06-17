@@ -1,0 +1,463 @@
+@page "/shipments/{ShipmentId:long}/inventory-readiness"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Shipment Inventory Readiness</PageTitle>
+
+<style>
+    .readiness-detail-header {
+        border: 1px solid #d7d7d7;
+        border-radius: 8px;
+        padding: 14px;
+        margin-bottom: 16px;
+        background: #ffffff;
+    }
+
+    .readiness-detail-toolbar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+    }
+
+    .readiness-detail-summary {
+        margin-bottom: 14px;
+        padding: 10px 12px;
+        border-radius: 6px;
+        font-weight: 800;
+    }
+
+    .readiness-detail-summary.ready {
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+    }
+
+    .readiness-detail-summary.short {
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+    }
+
+    .readiness-detail-card {
+        border: 1px solid #d7d7d7;
+        border-radius: 8px;
+        padding: 14px;
+        background: #ffffff;
+        margin-bottom: 16px;
+    }
+
+    .readiness-detail-card h3 {
+        margin-top: 0;
+    }
+
+    .readiness-detail-grid {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .readiness-detail-grid th {
+        background: #0b5d2a;
+        color: #ffffff;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .readiness-detail-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .readiness-detail-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .readiness-detail-pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .readiness-detail-pill.ready {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .readiness-detail-pill.short {
+        background: #f8d7da;
+        color: #842029;
+        border: 1px solid #f5c2c7;
+    }
+
+    .readiness-detail-muted {
+        color: #666;
+    }
+
+    .readiness-detail-error {
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+
+    .readiness-kpi-row {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+    }
+
+    .readiness-kpi-card {
+        border: 1px solid #d7d7d7;
+        border-radius: 8px;
+        padding: 10px 14px;
+        min-width: 130px;
+        background: #f8f9fa;
+    }
+
+    .readiness-kpi-label {
+        font-size: 12px;
+        color: #666;
+        margin-bottom: 4px;
+    }
+
+    .readiness-kpi-value {
+        font-size: 22px;
+        font-weight: 800;
+    }
+
+    .readiness-location-section {
+        margin-top: 18px;
+    }
+
+    .readiness-line-title {
+        font-weight: 900;
+        margin-top: 12px;
+        margin-bottom: 6px;
+    }
+
+    .readiness-location-priority {
+        font-weight: 800;
+    }
+</style>
+
+<h2>Shipment Inventory Readiness</h2>
+
+<div class="readiness-detail-header">
+    <div><strong>Shipment ID:</strong> @ShipmentId</div>
+
+    <div class="readiness-detail-toolbar">
+        <button @onclick="BackToShipment">Back to Shipment</button>
+        <button @onclick="LoadAsync">Refresh</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(ErrorMessage))
+{
+    <div class="readiness-detail-error">@ErrorMessage</div>
+}
+else if (Loading)
+{
+    <p>Loading inventory readiness...</p>
+}
+else if (Rows.Count == 0)
+{
+    <div class="readiness-detail-card">
+        <p class="readiness-detail-muted">No shippable inventory lines were found.</p>
+    </div>
+}
+else
+{
+    <div class="@GetSummaryClass()">
+        @GetSummaryText()
+    </div>
+
+    <div class="readiness-kpi-row">
+        <div class="readiness-kpi-card">
+            <div class="readiness-kpi-label">Lines</div>
+            <div class="readiness-kpi-value">@Rows.Count</div>
+        </div>
+
+        <div class="readiness-kpi-card">
+            <div class="readiness-kpi-label">Ready</div>
+            <div class="readiness-kpi-value">@Rows.Count(x => x.IsReady)</div>
+        </div>
+
+        <div class="readiness-kpi-card">
+            <div class="readiness-kpi-label">Blocked</div>
+            <div class="readiness-kpi-value">@Rows.Count(x => !x.IsReady)</div>
+        </div>
+
+        <div class="readiness-kpi-card">
+            <div class="readiness-kpi-label">Needed</div>
+            <div class="readiness-kpi-value">@FormatQty(Rows.Sum(x => x.NeededQty))</div>
+        </div>
+
+        <div class="readiness-kpi-card">
+            <div class="readiness-kpi-label">Available Total</div>
+            <div class="readiness-kpi-value">@FormatQty(Rows.Sum(x => x.AvailableQty))</div>
+        </div>
+    </div>
+
+    <div class="readiness-detail-card">
+        <h3>Posting Summary</h3>
+
+        <table class="readiness-detail-grid">
+            <thead>
+                <tr>
+                    <th>Line</th>
+                    <th>Product</th>
+                    <th>Item Code</th>
+                    <th>Item Name</th>
+                    <th>Needed</th>
+                    <th>Total On Hand</th>
+                    <th>Total Allocated</th>
+                    <th>Total Available</th>
+                    <th>Matched</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Rows)
+                {
+                    <tr>
+                        <td>@row.DisplayLineNo</td>
+                        <td>@row.ProductName</td>
+                        <td>@row.ItemCode</td>
+                        <td>@row.ItemName</td>
+                        <td>@FormatQty(row.NeededQty)</td>
+                        <td>@FormatQty(row.OnHandQty)</td>
+                        <td>@FormatQty(row.AllocatedQty)</td>
+                        <td>@FormatQty(row.AvailableQty)</td>
+                        <td>@(row.IsMatched ? "Yes" : "No")</td>
+                        <td>
+                            <span class="@GetStatusClass(row)">
+                                @row.ReadinessMessage
+                            </span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="readiness-detail-card">
+        <h3>Location Breakdown</h3>
+
+        @foreach (var lineGroup in LocationRows.GroupBy(x => x.ShipmentLineId))
+        {
+            var first = lineGroup.First();
+
+            <div class="readiness-location-section">
+                <div class="readiness-line-title">
+                    Line @first.DisplayLineNo - @first.ProductName
+                    @if (!string.IsNullOrWhiteSpace(first.ItemCode))
+                    {
+                        <span class="readiness-detail-muted">(@first.ItemCode - @first.ItemName)</span>
+                    }
+                </div>
+
+                <table class="readiness-detail-grid">
+                    <thead>
+                        <tr>
+                            <th>Location</th>
+                            <th>On Hand</th>
+                            <th>Allocated</th>
+                            <th>Available</th>
+                            <th>Deduction Priority</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var location in lineGroup.OrderBy(x => x.DeductionPriority).ThenBy(x => x.LocationCode))
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@location.LocationCode</strong><br />
+                                    <span class="readiness-detail-muted">@location.LocationName</span>
+                                </td>
+                                <td>@FormatQty(location.OnHandQty)</td>
+                                <td>@FormatQty(location.AllocatedQty)</td>
+                                <td>@FormatQty(location.AvailableQty)</td>
+                                <td class="readiness-location-priority">@location.DeductionPriority</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public long ShipmentId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private List<ShipmentInventoryReadinessRow> Rows = new();
+    private List<ShipmentInventoryLocationBreakdownRow> LocationRows = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Rows = new();
+        LocationRows = new();
+
+        try
+        {
+            using var conn = GetConnection();
+
+            Rows =
+                (await conn.QueryAsync<ShipmentInventoryReadinessRow>(
+                    "dbo.usp_ShipmentInventoryPostingReadiness_Get",
+                    new { ShipmentId },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                .ToList();
+
+            LocationRows =
+                (await conn.QueryAsync<ShipmentInventoryLocationBreakdownRow>(
+                    "dbo.usp_ShipmentInventoryPostingReadinessLocationBreakdown_Get",
+                    new { ShipmentId },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Rows = new();
+            LocationRows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private bool IsReady()
+    {
+        return Rows.Count > 0 && Rows.All(x => x.IsReady);
+    }
+
+    private string GetSummaryClass()
+    {
+        return IsReady()
+            ? "readiness-detail-summary ready"
+            : "readiness-detail-summary short";
+    }
+
+    private string GetSummaryText()
+    {
+        if (IsReady())
+        {
+            return "Inventory is ready for shipment posting across active locations.";
+        }
+
+        var shortCount = Rows.Count(x => !x.IsReady);
+
+        return $"{shortCount} shipment line(s) are not ready to post because inventory is missing or short across active locations.";
+    }
+
+    private static string GetStatusClass(ShipmentInventoryReadinessRow row)
+    {
+        return row.IsReady
+            ? "readiness-detail-pill ready"
+            : "readiness-detail-pill short";
+    }
+
+    private static string FormatQty(decimal value)
+    {
+        return value.ToString("N2");
+    }
+
+    private void BackToShipment()
+    {
+        Nav.NavigateTo($"/shipments/{ShipmentId}");
+    }
+
+    private sealed class ShipmentInventoryReadinessRow
+    {
+        public long ShipmentLineId { get; set; }
+        public long ShipmentId { get; set; }
+        public long DisplayLineNo { get; set; }
+        public string? ProductName { get; set; }
+        public string? ProductType { get; set; }
+        public string? Product { get; set; }
+        public long? InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public long? InventoryLocationId { get; set; }
+        public string? LocationCode { get; set; }
+        public string? LocationName { get; set; }
+        public decimal NeededQty { get; set; }
+        public decimal OnHandQty { get; set; }
+        public decimal AllocatedQty { get; set; }
+        public decimal AvailableQty { get; set; }
+        public bool IsMatched { get; set; }
+        public bool IsReady { get; set; }
+        public string? ReadinessMessage { get; set; }
+    }
+
+    private sealed class ShipmentInventoryLocationBreakdownRow
+    {
+        public long ShipmentLineId { get; set; }
+        public long ShipmentId { get; set; }
+        public long DisplayLineNo { get; set; }
+        public string? ProductName { get; set; }
+        public long? InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public long InventoryLocationId { get; set; }
+        public string? LocationCode { get; set; }
+        public string? LocationName { get; set; }
+        public decimal OnHandQty { get; set; }
+        public decimal AllocatedQty { get; set; }
+        public decimal AvailableQty { get; set; }
+        public int DeductionPriority { get; set; }
+    }
+}

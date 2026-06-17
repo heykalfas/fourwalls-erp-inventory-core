@@ -1,0 +1,687 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+@using System.Data
+
+@inject IConfiguration Config
+
+<style>
+    .shipment-allocation-panel {
+        margin-top: 14px;
+        margin-bottom: 16px;
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 14px;
+    }
+
+    .shipment-allocation-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+    }
+
+    .shipment-allocation-panel h3 {
+        margin: 0 0 4px 0;
+    }
+
+    .shipment-allocation-subtitle {
+        color: #666;
+        font-size: 13px;
+    }
+
+    .shipment-allocation-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .shipment-allocation-message {
+        padding: 10px 12px;
+        border-radius: 6px;
+        margin-bottom: 12px;
+        font-weight: 800;
+    }
+
+    .shipment-allocation-message.success {
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+    }
+
+    .shipment-allocation-message.error {
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+    }
+
+    .shipment-allocation-summary {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+
+    .shipment-allocation-kpi {
+        border: 1px solid #d7d7d7;
+        border-radius: 8px;
+        background: #f8f9fa;
+        padding: 10px 14px;
+        min-width: 125px;
+    }
+
+    .shipment-allocation-kpi-label {
+        color: #666;
+        font-size: 12px;
+        margin-bottom: 4px;
+    }
+
+    .shipment-allocation-kpi-value {
+        font-size: 20px;
+        font-weight: 900;
+    }
+
+    .shipment-allocation-grid {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 8px;
+    }
+
+    .shipment-allocation-grid th {
+        background: #0b5d2a;
+        color: #ffffff;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .shipment-allocation-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .shipment-allocation-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .shipment-allocation-pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .shipment-allocation-pill.allocated {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .shipment-allocation-pill.partial {
+        background: #fff3cd;
+        color: #664d03;
+        border: 1px solid #ffecb5;
+    }
+
+    .shipment-allocation-pill.none {
+        background: #f8d7da;
+        color: #842029;
+        border: 1px solid #f5c2c7;
+    }
+
+    .shipment-allocation-muted {
+        color: #666;
+    }
+
+    .shipment-allocation-location-title {
+        margin-top: 14px;
+        margin-bottom: 6px;
+        font-weight: 900;
+    }
+</style>
+
+<div class="shipment-allocation-panel">
+    <div class="shipment-allocation-header-row">
+        <div>
+            <h3>Inventory Allocation</h3>
+            <div class="shipment-allocation-subtitle">
+                Reserves material from inventory before posting. Shipment lines show customer/order quantity; this panel shows inventory material quantity.
+            </div>
+        </div>
+
+        <div class="shipment-allocation-actions">
+            @if (!IsShipped && CanAutoAllocate())
+            {
+                <button @onclick="AutoAllocateAsync" disabled="@Busy">Auto Allocate</button>
+            }
+
+            @if (!IsShipped && HasActiveAllocation())
+            {
+                <button @onclick="ReleaseAllocationAsync" disabled="@Busy">Release Allocation</button>
+            }
+
+            <button @onclick="LoadAsync" disabled="@Busy">Refresh</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="@GetMessageClass()">@Message</div>
+    }
+
+    @if (Loading)
+    {
+        <p>Loading allocation status...</p>
+    }
+    else if (Rows.Count == 0)
+    {
+        <p class="shipment-allocation-muted">No open allocatable shipment lines were found.</p>
+    }
+    else
+    {
+        <div class="shipment-allocation-summary">
+            <div class="shipment-allocation-kpi">
+                <div class="shipment-allocation-kpi-label">Lines</div>
+                <div class="shipment-allocation-kpi-value">@Rows.Count</div>
+            </div>
+
+            <div class="shipment-allocation-kpi">
+                <div class="shipment-allocation-kpi-label">Fully Allocated</div>
+                <div class="shipment-allocation-kpi-value">@Rows.Count(x => x.IsFullyAllocated)</div>
+            </div>
+
+            <div class="shipment-allocation-kpi">
+                <div class="shipment-allocation-kpi-label">Needed Material</div>
+                <div class="shipment-allocation-kpi-value">@FormatQtyWithUom(Rows.Sum(x => x.NeededQty), GetSummaryUom())</div>
+            </div>
+
+            <div class="shipment-allocation-kpi">
+                <div class="shipment-allocation-kpi-label">Allocated Material</div>
+                <div class="shipment-allocation-kpi-value">@FormatQtyWithUom(Rows.Sum(x => x.AllocatedQty), GetSummaryUom())</div>
+            </div>
+
+            <div class="shipment-allocation-kpi">
+                <div class="shipment-allocation-kpi-label">Unallocated Material</div>
+                <div class="shipment-allocation-kpi-value">@FormatQtyWithUom(Rows.Sum(x => x.UnallocatedQty), GetSummaryUom())</div>
+            </div>
+        </div>
+
+        <table class="shipment-allocation-grid">
+            <thead>
+                <tr>
+                    <th style="cursor:pointer;" @onclick='() => SortAllocationRows("LINE")'>Line @SortIndicator(AllocationSort, AllocationSortAscending, "LINE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortAllocationRows("MATERIAL")'>Material @SortIndicator(AllocationSort, AllocationSortAscending, "MATERIAL")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortAllocationRows("ITEM")'>Inventory Item @SortIndicator(AllocationSort, AllocationSortAscending, "ITEM")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortAllocationRows("NEEDED")'>Needed Material @SortIndicator(AllocationSort, AllocationSortAscending, "NEEDED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortAllocationRows("ALLOCATED")'>Allocated Material @SortIndicator(AllocationSort, AllocationSortAscending, "ALLOCATED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortAllocationRows("UNALLOCATED")'>Unallocated Material @SortIndicator(AllocationSort, AllocationSortAscending, "UNALLOCATED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortAllocationRows("STATUS")'>Status @SortIndicator(AllocationSort, AllocationSortAscending, "STATUS")</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in SortedAllocationRows)
+                {
+                    <tr>
+                        <td>@row.DisplayLineNo</td>
+                        <td>@row.ProductName</td>
+                        <td>
+                            <strong>@row.ItemCode</strong><br />
+                            <span class="shipment-allocation-muted">@row.ItemName</span>
+                        </td>
+                        <td>@FormatQtyWithUom(row.NeededQty, row.InventoryUom)</td>
+                        <td>@FormatQtyWithUom(row.AllocatedQty, row.InventoryUom)</td>
+                        <td>@FormatQtyWithUom(row.UnallocatedQty, row.InventoryUom)</td>
+                        <td>
+                            <span class="@GetAllocationStatusClass(row)">
+                                @row.AllocationStatus
+                            </span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="shipment-allocation-location-title">Location Allocation Detail</div>
+
+        @if (LocationRows.Count == 0)
+        {
+            <p class="shipment-allocation-muted">No location allocation has been recorded yet.</p>
+        }
+        else
+        {
+            <table class="shipment-allocation-grid">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("LINE")'>Line @SortIndicator(LocationSort, LocationSortAscending, "LINE")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("MATERIAL")'>Material @SortIndicator(LocationSort, LocationSortAscending, "MATERIAL")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("LOCATION")'>Location @SortIndicator(LocationSort, LocationSortAscending, "LOCATION")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("ALLOCATED")'>Allocated Material @SortIndicator(LocationSort, LocationSortAscending, "ALLOCATED")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("CONSUMED")'>Consumed @SortIndicator(LocationSort, LocationSortAscending, "CONSUMED")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("REMAINING")'>Remaining Material @SortIndicator(LocationSort, LocationSortAscending, "REMAINING")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("STATUS")'>Status @SortIndicator(LocationSort, LocationSortAscending, "STATUS")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortLocationRows("CREATED")'>Created @SortIndicator(LocationSort, LocationSortAscending, "CREATED")</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var row in SortedLocationRows)
+                    {
+                        <tr>
+                            <td>@row.DisplayLineNo</td>
+                            <td>@row.ProductName</td>
+                            <td>
+                                <strong>@row.LocationCode</strong><br />
+                                <span class="shipment-allocation-muted">@row.LocationName</span>
+                            </td>
+                            <td>@FormatQtyWithUom(row.AllocatedQty, row.InventoryUom)</td>
+                            <td>@FormatQtyWithUom(row.ConsumedQty, row.InventoryUom)</td>
+                            <td>@FormatQtyWithUom(row.RemainingAllocatedQty, row.InventoryUom)</td>
+                            <td>@row.Status</td>
+                            <td>@row.CreatedAt.ToString("MM/dd/yyyy")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+
+    @* Consumed Allocation History Fallback *@
+    @if (!Loading && Rows.Count == 0 && LocationRows.Count > 0)
+    {
+        <div class="shipment-allocation-location-title">Inventory Allocation / Consumption History</div>
+
+        <table class="shipment-allocation-grid">
+            <thead>
+                <tr>
+                    <th>Line</th>
+                    <th>Material</th>
+                    <th>Location</th>
+                    <th>Allocated Material</th>
+                    <th>Consumed</th>
+                    <th>Remaining Material</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in SortedLocationRows)
+                {
+                    <tr>
+                        <td>@row.DisplayLineNo</td>
+                        <td>@row.ProductName</td>
+                        <td>
+                            <strong>@row.LocationCode</strong><br />
+                            <span class="shipment-allocation-muted">@row.LocationName</span>
+                        </td>
+                        <td>@FormatQtyWithUom(row.AllocatedQty, row.InventoryUom)</td>
+                        <td>@FormatQtyWithUom(row.ConsumedQty, row.InventoryUom)</td>
+                        <td>@FormatQtyWithUom(row.RemainingAllocatedQty, row.InventoryUom)</td>
+                        <td>@row.Status</td>
+                        <td>@row.CreatedAt.ToString("MM/dd/yyyy")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long ShipmentId { get; set; }
+
+    [Parameter]
+    public bool IsShipped { get; set; }
+
+    [Parameter]
+    public EventCallback OnAllocationChanged { get; set; }
+
+    private bool Loading = true;
+    private bool Busy;
+    private bool IsError;
+    private string Message = "";
+
+    private List<ShipmentAllocationRow> Rows = new();
+    private List<ShipmentAllocationLocationRow> LocationRows = new();
+
+    private string AllocationSort = "LINE";
+    private bool AllocationSortAscending = true;
+
+    private string LocationSort = "LINE";
+    private bool LocationSortAscending = true;
+
+
+    private IEnumerable<ShipmentAllocationRow> SortedAllocationRows
+    {
+        get
+        {
+            IEnumerable<ShipmentAllocationRow> query = Rows;
+
+            query = AllocationSort switch
+            {
+                "LINE" => AllocationSortAscending ? query.OrderBy(x => x.DisplayLineNo) : query.OrderByDescending(x => x.DisplayLineNo),
+                "MATERIAL" => AllocationSortAscending ? query.OrderBy(x => x.ProductName) : query.OrderByDescending(x => x.ProductName),
+                "ITEM" => AllocationSortAscending ? query.OrderBy(x => x.ItemCode).ThenBy(x => x.ItemName) : query.OrderByDescending(x => x.ItemCode).ThenByDescending(x => x.ItemName),
+                "NEEDED" => AllocationSortAscending ? query.OrderBy(x => x.NeededQty) : query.OrderByDescending(x => x.NeededQty),
+                "ALLOCATED" => AllocationSortAscending ? query.OrderBy(x => x.AllocatedQty) : query.OrderByDescending(x => x.AllocatedQty),
+                "UNALLOCATED" => AllocationSortAscending ? query.OrderBy(x => x.UnallocatedQty) : query.OrderByDescending(x => x.UnallocatedQty),
+                "STATUS" => AllocationSortAscending ? query.OrderBy(x => x.AllocationStatus) : query.OrderByDescending(x => x.AllocationStatus),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private IEnumerable<ShipmentAllocationLocationRow> SortedLocationRows
+    {
+        get
+        {
+            IEnumerable<ShipmentAllocationLocationRow> query = LocationRows;
+
+            query = LocationSort switch
+            {
+                "LINE" => LocationSortAscending ? query.OrderBy(x => x.DisplayLineNo) : query.OrderByDescending(x => x.DisplayLineNo),
+                "MATERIAL" => LocationSortAscending ? query.OrderBy(x => x.ProductName) : query.OrderByDescending(x => x.ProductName),
+                "LOCATION" => LocationSortAscending ? query.OrderBy(x => x.LocationCode).ThenBy(x => x.LocationName) : query.OrderByDescending(x => x.LocationCode).ThenByDescending(x => x.LocationName),
+                "ALLOCATED" => LocationSortAscending ? query.OrderBy(x => x.AllocatedQty) : query.OrderByDescending(x => x.AllocatedQty),
+                "CONSUMED" => LocationSortAscending ? query.OrderBy(x => x.ConsumedQty) : query.OrderByDescending(x => x.ConsumedQty),
+                "REMAINING" => LocationSortAscending ? query.OrderBy(x => x.RemainingAllocatedQty) : query.OrderByDescending(x => x.RemainingAllocatedQty),
+                "STATUS" => LocationSortAscending ? query.OrderBy(x => x.Status) : query.OrderByDescending(x => x.Status),
+                "CREATED" => LocationSortAscending ? query.OrderBy(x => x.CreatedAt) : query.OrderByDescending(x => x.CreatedAt),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortAllocationRows(string column)
+    {
+        if (string.Equals(AllocationSort, column, StringComparison.OrdinalIgnoreCase))
+            AllocationSortAscending = !AllocationSortAscending;
+        else
+        {
+            AllocationSort = column;
+            AllocationSortAscending = true;
+        }
+    }
+
+    private void SortLocationRows(string column)
+    {
+        if (string.Equals(LocationSort, column, StringComparison.OrdinalIgnoreCase))
+            LocationSortAscending = !LocationSortAscending;
+        else
+        {
+            LocationSort = column;
+            LocationSortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string currentSort, bool ascending, string column)
+    {
+        if (!string.Equals(currentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return ascending ? "▲" : "▼";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        Message = "";
+        IsError = false;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            Rows =
+                (await conn.QueryAsync<ShipmentAllocationRow>(
+                    "dbo.usp_ShipmentInventoryAllocation_Get",
+                    new { ShipmentId },
+                    commandType: CommandType.StoredProcedure))
+                .ToList();
+
+            LocationRows =
+                (await conn.QueryAsync<ShipmentAllocationLocationRow>(
+                    "dbo.usp_ShipmentInventoryAllocationLocation_Get",
+                    new { ShipmentId },
+                    commandType: CommandType.StoredProcedure))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Message = ex.Message;
+            IsError = true;
+            Rows = new();
+            LocationRows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task AutoAllocateAsync()
+    {
+        Busy = true;
+        Message = "";
+        IsError = false;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            await conn.QueryAsync<ShipmentAllocationRow>(
+                "dbo.usp_ShipmentInventoryAllocation_AutoAllocate",
+                new
+                {
+                    ShipmentId,
+                    CreatedBy = "ERP"
+                },
+                commandType: CommandType.StoredProcedure);
+
+            Message = "Inventory allocation completed.";
+            IsError = false;
+
+            await LoadAsync();
+
+            if (OnAllocationChanged.HasDelegate)
+            {
+                await OnAllocationChanged.InvokeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Message = ex.Message;
+            IsError = true;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private async Task ReleaseAllocationAsync()
+    {
+        Busy = true;
+        Message = "";
+        IsError = false;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            await conn.QueryAsync(
+                "dbo.usp_ShipmentInventoryAllocation_Release",
+                new
+                {
+                    ShipmentId,
+                    ReleasedBy = "ERP"
+                },
+                commandType: CommandType.StoredProcedure);
+
+            Message = "Inventory allocation released.";
+            IsError = false;
+
+            await LoadAsync();
+
+            if (OnAllocationChanged.HasDelegate)
+            {
+                await OnAllocationChanged.InvokeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Message = ex.Message;
+            IsError = true;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private bool HasActiveAllocation()
+    {
+        return Rows.Any(x => x.AllocatedQty > 0);
+    }
+
+    private bool IsFullyAllocated()
+    {
+        return Rows.Count > 0 && Rows.All(x => x.IsFullyAllocated);
+    }
+
+    private bool CanAutoAllocate()
+    {
+        return Rows.Count > 0 && !IsFullyAllocated();
+    }
+    private string GetMessageClass()
+    {
+        return IsError
+            ? "shipment-allocation-message error"
+            : "shipment-allocation-message success";
+    }
+
+    private static string GetAllocationStatusClass(ShipmentAllocationRow row)
+    {
+        if (row.IsFullyAllocated)
+            return "shipment-allocation-pill allocated";
+
+        if (row.AllocatedQty > 0)
+            return "shipment-allocation-pill partial";
+
+        return "shipment-allocation-pill none";
+    }
+
+    private string GetSummaryUom()
+    {
+        var uoms = Rows
+            .Select(x => x.InventoryUom)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (uoms.Count == 1)
+            return uoms[0] ?? "";
+
+        return "";
+    }
+
+    private static string FormatQtyWithUom(decimal value, string? uom)
+    {
+        var text = value.ToString("N2");
+
+        if (string.IsNullOrWhiteSpace(uom))
+            return text;
+
+        return $"{text} {uom}";
+    }
+    private static string FormatQty(decimal value)
+    {
+        return value.ToString("N2");
+    }
+
+    private sealed class ShipmentAllocationRow
+    {
+        public long ShipmentLineId { get; set; }
+        public long ShipmentId { get; set; }
+        public long DisplayLineNo { get; set; }
+        public string? ProductName { get; set; }
+        public long? InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public decimal NeededQty { get; set; }
+        public decimal AllocatedQty { get; set; }
+        public decimal UnallocatedQty { get; set; }
+        public bool IsFullyAllocated { get; set; }
+        public string? AllocationStatus { get; set; }
+        public string? InventoryUom { get; set; }
+    }
+
+    private sealed class ShipmentAllocationLocationRow
+    {
+        public long? InventoryAllocationId { get; set; }
+        public long ShipmentId { get; set; }
+        public long ShipmentLineId { get; set; }
+        public long DisplayLineNo { get; set; }
+        public string? ProductName { get; set; }
+        public long InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public long InventoryLocationId { get; set; }
+        public string? LocationCode { get; set; }
+        public string? LocationName { get; set; }
+        public decimal AllocatedQty { get; set; }
+        public decimal ConsumedQty { get; set; }
+        public decimal RemainingAllocatedQty { get; set; }
+        public string? Status { get; set; }
+        public string? InventoryUom { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+    }
+}

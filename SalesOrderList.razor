@@ -1,0 +1,183 @@
+@page "/sales-orders"
+@rendermode InteractiveServer
+@inject ISalesOrderService SalesOrderService
+@inject NavigationManager Nav
+
+<PageTitle>Sales Orders</PageTitle>
+
+<h3>Sales Orders</h3>
+
+<div style="margin-bottom:16px; display:flex; gap:10px; align-items:center;">
+    <input class="erp-header-field" @bind="SearchText"
+           placeholder="Search sales orders..."
+           style="width:300px;" />
+
+    <button @onclick="SearchAsync">Search</button>
+</div>
+
+@if (Loading)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th style="cursor:pointer;" @onclick='() => SortBy("SO")'>SO # @SortIndicator("SO")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("QUOTE")'>Quote / Estimate # @SortIndicator("QUOTE")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("CUSTOMER")'>Customer @SortIndicator("CUSTOMER")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("PROJECT")'>Project @SortIndicator("PROJECT")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("CUSTOMER_PO")'>Customer PO @SortIndicator("CUSTOMER_PO")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("PO_DATE")'>PO Date @SortIndicator("PO_DATE")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("REQUESTED_SHIP")'>Requested Ship @SortIndicator("REQUESTED_SHIP")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("STATUS")'>Status @SortIndicator("STATUS")</th>
+                <th style="cursor:pointer; text-align:right;" @onclick='() => SortBy("TOTAL")'>Total @SortIndicator("TOTAL")</th>
+                <th></th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var row in SortedSalesOrders)
+            {
+                <tr>
+                    <td>@row.SalesOrderNumber</td>
+                    <td>@DisplayQuoteNumber(row)</td>
+                    <td>@row.CustomerName</td>
+            <td>@DisplayTrace(row.ProjectName)</td>
+                    <td>@row.CustomerPONumber</td>
+                    <td>@(row.CustomerPODate.HasValue ? row.CustomerPODate.Value.ToString("MM/dd/yyyy") : "")</td>
+                    <td>@(row.RequestedShipDate.HasValue ? row.RequestedShipDate.Value.ToString("MM/dd/yyyy") : "")</td>
+                    <td>@row.Status</td>
+                    <td>@(row.GrandTotal.HasValue ? row.GrandTotal.Value.ToString("C") : "$0.00")</td>
+                    <td>
+                        <button @onclick="() => OpenSalesOrder(row.SalesOrderId)">Open</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private bool Loading = true;
+    private string? SearchText;
+    private List<SalesOrderListItemDto> SalesOrders = new();
+
+    private string CurrentSort = "SO";
+    private bool SortAscending = true;
+
+
+    private IEnumerable<SalesOrderListItemDto> SortedSalesOrders
+    {
+        get
+        {
+            IEnumerable<SalesOrderListItemDto> query = SalesOrders;
+
+            query = CurrentSort switch
+            {
+                "SO" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.SalesOrderNumber)
+                        : query.OrderByDescending(x => x.SalesOrderNumber),
+
+                "QUOTE" =>
+                    SortAscending
+                        ? query.OrderBy(x => DisplayQuoteNumber(x))
+                        : query.OrderByDescending(x => DisplayQuoteNumber(x)),
+
+                "CUSTOMER" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.CustomerName)
+                        : query.OrderByDescending(x => x.CustomerName),
+
+                "PROJECT" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.ProjectName)
+                        : query.OrderByDescending(x => x.ProjectName),
+
+                "CUSTOMER_PO" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.CustomerPONumber)
+                        : query.OrderByDescending(x => x.CustomerPONumber),
+
+                "PO_DATE" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.CustomerPODate)
+                        : query.OrderByDescending(x => x.CustomerPODate),
+
+                "REQUESTED_SHIP" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.RequestedShipDate)
+                        : query.OrderByDescending(x => x.RequestedShipDate),
+
+                "STATUS" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.Status)
+                        : query.OrderByDescending(x => x.Status),
+
+                "TOTAL" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.GrandTotal)
+                        : query.OrderByDescending(x => x.GrandTotal),
+
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortBy(string column)
+    {
+        if (string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        Loading = true;
+        SalesOrders = await SalesOrderService.GetSalesOrdersAsync(SearchText);
+        Loading = false;
+    }
+
+
+    private static string DisplayTrace(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+    private static string DisplayQuoteNumber(SalesOrderListItemDto row)
+    {
+        if (!string.IsNullOrWhiteSpace(row.EstimateNumber))
+            return row.EstimateNumber;
+
+        if (!string.IsNullOrWhiteSpace(row.QuoteNumber))
+            return row.QuoteNumber;
+
+        return "";
+    }
+    private void OpenSalesOrder(long salesOrderId)
+    {
+        Nav.NavigateTo($"/sales-orders/{salesOrderId}");
+    }
+}

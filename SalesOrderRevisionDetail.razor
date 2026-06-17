@@ -1,0 +1,603 @@
+@page "/sales-orders/revisions/{SalesOrderRevisionId:long}"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Sales Order Revision</PageTitle>
+
+<style>
+    .revision-shell {
+        padding: 20px;
+    }
+
+    .revision-card {
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 16px;
+        background: #f8fbff;
+    }
+
+    .revision-status {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        background: #fff3cd;
+        color: #664d03;
+        border: 1px solid #ffecb5;
+    }
+
+    .revision-status.rejected {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .revision-status.approved {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .revision-grid {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+    }
+
+    .revision-grid th {
+        background: #0b5d2a;
+        color: white;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+    }
+
+    .revision-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .revision-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .change-insert {
+        font-weight: 700;
+        color: #0f5132;
+    }
+
+    .change-update {
+        font-weight: 700;
+        color: #084298;
+    }
+
+    .change-delete {
+        font-weight: 700;
+        color: #842029;
+    }
+
+    .revision-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 14px;
+        flex-wrap: wrap;
+    }
+
+    .revision-warning {
+        margin-top: 10px;
+        padding: 10px;
+        border-radius: 6px;
+        background: #fff3cd;
+        border: 1px solid #ffecb5;
+        color: #664d03;
+        font-weight: 600;
+    }
+
+    .revision-success {
+        margin-bottom: 12px;
+        padding: 10px;
+        border-radius: 6px;
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+        font-weight: 700;
+    }
+
+    .revision-error {
+        margin-bottom: 12px;
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+</style>
+
+<div class="revision-shell">
+    @if (!string.IsNullOrWhiteSpace(SuccessMessage))
+    {
+        <div class="revision-success">@SuccessMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage) && !Loading && Revision is not null)
+    {
+        <div class="revision-error">@ErrorMessage</div>
+    }
+
+    @if (Loading)
+    {
+        <p>Loading revision...</p>
+    }
+    else if (!string.IsNullOrWhiteSpace(ErrorMessage) && Revision is null)
+    {
+        <div class="revision-card">
+            <h2>Revision Not Found</h2>
+            <p>@ErrorMessage</p>
+            <button type="button" @onclick="GoBack">Back</button>
+        </div>
+    }
+    else if (Revision is not null)
+    {
+        <div class="revision-card">
+            <h1>Sales Order Revision #@Revision.RevisionNo</h1>
+
+            <div>
+                <span class="@GetStatusClass(Revision.RevisionStatus)">
+                    @Revision.RevisionStatus
+                </span>
+            </div>
+
+            <p>
+                <strong>Sales Order:</strong>
+                @Revision.SalesOrderNumber
+            </p>
+
+            <p>
+                <strong>Quote:</strong>
+                @(string.IsNullOrWhiteSpace(Revision.QuoteNumber) ? $"SQ-{Revision.SpreadsheetQuoteId:000000}" : Revision.QuoteNumber)
+            </p>
+
+            <p>
+                <strong>Project:</strong>
+                @Revision.ProjectName
+            </p>
+
+            <p>
+                <strong>Created:</strong>
+                @Revision.CreatedAt.ToString("MM/dd/yyyy")
+                @if (!string.IsNullOrWhiteSpace(Revision.CreatedBy))
+                {
+                    <span>by @Revision.CreatedBy</span>
+                }
+            </p>
+
+            @if (!string.IsNullOrWhiteSpace(Revision.RevisionReason))
+            {
+                <p>
+                    <strong>Reason:</strong>
+                    @Revision.RevisionReason
+                </p>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(Revision.Notes))
+            {
+                <p>
+                    <strong>Notes:</strong>
+                    @Revision.Notes
+                </p>
+            }
+
+            <div class="revision-warning">
+                This is a pending revision/change order. The released Sales Order and Production Order have not been overwritten.
+            </div>
+
+            <div class="revision-actions">
+                <button type="button" @onclick="OpenSalesOrder">Open Sales Order</button>
+                <button type="button" @onclick="OpenQuote">Open Quote</button>
+                <button type="button"
+                        @onclick="ApproveRevisionAsync"
+                        disabled="@(Revision.RevisionStatus != "PENDING" || Approving || Rejecting)">
+                    @(Approving ? "Approving..." : "Approve Revision")
+                </button>
+                <button type="button"
+                        @onclick="ApplyRevisionAsync"
+                        disabled="@(Revision.RevisionStatus != "APPROVED" || Applying || Approving || Rejecting)">
+                    @(Applying ? "Applying..." : "Apply Revision")
+                </button>
+                <button type="button"
+                        @onclick="RejectRevisionAsync"
+                        disabled="@(Revision.RevisionStatus != "PENDING" || Rejecting)">
+                    @(Rejecting ? "Rejecting..." : "Reject Revision")
+                </button>
+            </div>
+        </div>
+
+        <div class="revision-card">
+            <h2>Revision Changes</h2>
+
+            @if (Details.Count == 0)
+            {
+                <p>No revision detail rows found.</p>
+            }
+            else
+            {
+                <table class="revision-grid">
+                    <thead>
+                        <tr>
+                            <th>Line</th>
+                            <th>Change</th>
+                            <th>Field</th>
+                            <th>Old Value</th>
+                            <th>New Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var detail in Details)
+                        {
+                            <tr>
+                                <td>@(detail.LineNo?.ToString() ?? "")</td>
+                                <td class="@GetChangeClass(detail.ChangeType)">
+                                    @detail.ChangeType
+                                </td>
+                                <td>@GetFieldDisplayName(detail.FieldName)</td>
+                                <td>@detail.OldValue</td>
+                                <td>@detail.NewValue</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long SalesOrderRevisionId { get; set; }
+
+    private bool Loading = true;
+    private bool Approving = false;
+    private bool Applying = false;
+    private bool Rejecting = false;
+
+    private string ErrorMessage = "";
+    private string SuccessMessage = "";
+
+    private SalesOrderRevisionHeaderDto? Revision;
+    private List<SalesOrderRevisionDetailDto> Details = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRevisionAsync();
+    }
+
+    private async Task LoadRevisionAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+
+        try
+        {
+            using var conn = GetConnection();
+
+            Revision =
+                await conn.QueryFirstOrDefaultAsync<SalesOrderRevisionHeaderDto>(
+                    GetHeaderSql(),
+                    new { SalesOrderRevisionId });
+
+            if (Revision is null)
+            {
+                ErrorMessage = $"Revision {SalesOrderRevisionId} was not found.";
+                Details = new();
+                return;
+            }
+
+            Details =
+                (await conn.QueryAsync<SalesOrderRevisionDetailDto>(
+                    GetDetailSql(),
+                    new { SalesOrderRevisionId }))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task ApproveRevisionAsync()
+    {
+        if (Revision is null)
+            return;
+
+        if (Revision.RevisionStatus != "PENDING")
+            return;
+
+        ErrorMessage = "";
+        SuccessMessage = "";
+        Approving = true;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            await conn.ExecuteAsync(
+                "dbo.usp_SalesOrderRevision_Approve",
+                new
+                {
+                    SalesOrderRevisionId,
+                    User = "ERP"
+                },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+            SuccessMessage = $"Revision #{Revision.RevisionNo} was approved.";
+
+            await LoadRevisionAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Approving = false;
+        }
+    }
+    private async Task ApplyRevisionAsync()
+    {
+        if (Revision is null)
+            return;
+
+        if (Revision.RevisionStatus != "APPROVED")
+            return;
+
+        ErrorMessage = "";
+        SuccessMessage = "";
+        Applying = true;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            await conn.ExecuteAsync(
+                "dbo.usp_SalesOrderRevision_Apply",
+                new
+                {
+                    SalesOrderRevisionId,
+                    User = "ERP"
+                },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+            SuccessMessage = $"Revision #{Revision.RevisionNo} was applied to Sales Order {Revision.SalesOrderNumber}.";
+
+            await LoadRevisionAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Applying = false;
+        }
+    }
+    private async Task RejectRevisionAsync()
+    {
+        if (Revision is null)
+            return;
+
+        if (Revision.RevisionStatus != "PENDING")
+            return;
+
+        ErrorMessage = "";
+        SuccessMessage = "";
+        Rejecting = true;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            await conn.ExecuteAsync(
+                "dbo.usp_SalesOrderRevision_Reject",
+                new
+                {
+                    SalesOrderRevisionId,
+                    User = "ERP"
+                },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+            SuccessMessage = $"Revision #{Revision.RevisionNo} was rejected.";
+
+            await LoadRevisionAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Rejecting = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string GetHeaderSql()
+    {
+        return string.Join(Environment.NewLine, new[]
+        {
+            "SELECT",
+            "    r.SalesOrderRevisionId,",
+            "    r.SpreadsheetQuoteId,",
+            "    r.SalesOrderId,",
+            "    r.RevisionNo,",
+            "    r.RevisionStatus,",
+            "    r.RevisionReason,",
+            "    r.CreatedBy,",
+            "    r.CreatedAt,",
+            "    r.ApprovedBy,",
+            "    r.ApprovedAt,",
+            "    r.AppliedBy,",
+            "    r.AppliedAt,",
+            "    r.Notes,",
+            "    so.SalesOrderNumber,",
+            "    so.QuoteNumber,",
+            "    so.ProjectName",
+            "FROM dbo.SalesOrderRevision r",
+            "INNER JOIN dbo.SalesOrder so",
+            "    ON so.SalesOrderId = r.SalesOrderId",
+            "WHERE r.SalesOrderRevisionId = @SalesOrderRevisionId"
+        });
+    }
+
+    private static string GetDetailSql()
+    {
+        return string.Join(Environment.NewLine, new[]
+        {
+            "SELECT",
+            "    SalesOrderRevisionDetailId,",
+            "    SalesOrderRevisionId,",
+            "    EntityType,",
+            "    EntityId,",
+            "    SpreadsheetQuoteLineId,",
+            "    [LineNo],",
+            "    ChangeType,",
+            "    FieldName,",
+            "    OldValue,",
+            "    NewValue,",
+            "    CreatedAt",
+            "FROM dbo.SalesOrderRevisionDetail",
+            "WHERE SalesOrderRevisionId = @SalesOrderRevisionId",
+            "ORDER BY",
+            "    ISNULL([LineNo], 0),",
+            "    SalesOrderRevisionDetailId"
+        });
+    }
+
+    private void OpenSalesOrder()
+    {
+        if (Revision is not null)
+        {
+            Nav.NavigateTo($"/sales-orders/{Revision.SalesOrderId}");
+        }
+    }
+
+    private void OpenQuote()
+    {
+        if (Revision is not null)
+        {
+            Nav.NavigateTo($"/quotes/spreadsheet-workspace/{Revision.SpreadsheetQuoteId}");
+        }
+    }
+
+    private void GoBack()
+    {
+        Nav.NavigateTo("/sales-orders");
+    }
+
+    private static string GetFieldDisplayName(string? fieldName)
+    {
+        return fieldName switch
+        {
+            "WidthIn" => "Width (in)",
+            "HeightIn" => "Height (in)",
+            "DesignName" => "Design Name",
+            "ProductType" => "Product Type",
+            "LineNo" => "Line #",
+            "UnitPrice" => "Unit Price",
+            "ExtendedPrice" => "Extended Price",
+            "PartsFlag" => "Parts",
+            "QuoteNumber" => "Quote #",
+            "ProjectName" => "Project Name",
+            "SqFt" => "SqFt",
+            _ => fieldName ?? ""
+        };
+    }
+
+    private static string GetChangeClass(string? changeType)
+    {
+        return changeType?.ToUpperInvariant() switch
+        {
+            "INSERT" => "change-insert",
+            "UPDATE" => "change-update",
+            "DELETE" => "change-delete",
+            _ => ""
+        };
+    }
+
+    private static string GetStatusClass(string? status)
+    {
+        return status?.ToUpperInvariant() switch
+        {
+            "REJECTED" => "revision-status rejected",
+            "APPROVED" => "revision-status approved",
+            "APPLIED" => "revision-status approved",
+            _ => "revision-status"
+        };
+    }
+
+    private sealed class SalesOrderRevisionHeaderDto
+    {
+        public long SalesOrderRevisionId { get; set; }
+        public long SpreadsheetQuoteId { get; set; }
+        public long SalesOrderId { get; set; }
+        public int RevisionNo { get; set; }
+        public string? RevisionStatus { get; set; }
+        public string? RevisionReason { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? ApprovedBy { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+        public string? AppliedBy { get; set; }
+        public DateTime? AppliedAt { get; set; }
+        public string? Notes { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? ProjectName { get; set; }
+    }
+
+    private sealed class SalesOrderRevisionDetailDto
+    {
+        public long SalesOrderRevisionDetailId { get; set; }
+        public long SalesOrderRevisionId { get; set; }
+        public string? EntityType { get; set; }
+        public long? EntityId { get; set; }
+        public long? SpreadsheetQuoteLineId { get; set; }
+        public int? LineNo { get; set; }
+        public string? ChangeType { get; set; }
+        public string? FieldName { get; set; }
+        public string? OldValue { get; set; }
+        public string? NewValue { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+}

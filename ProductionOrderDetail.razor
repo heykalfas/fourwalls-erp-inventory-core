@@ -1,0 +1,1561 @@
+<style>
+    .production-shipment-gate-warning {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: #fff3cd;
+        border: 1px solid #ffecb5;
+        color: #664d03;
+        font-weight: 700;
+    }
+
+    .production-shipment-gate-success {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+        font-weight: 700;
+    }
+</style>
+<style>
+    .production-ack-gate-warning {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: #fff3cd;
+        border: 1px solid #ffecb5;
+        color: #664d03;
+        font-weight: 700;
+    }
+
+    .production-ack-gate-success {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+        font-weight: 700;
+    }
+    /* PRINT_PACKET_PAGE_BREAK_FIX_START */
+    @@media print {
+        .traveler-print-area .print-page {
+            page-break-after: always !important;
+            break-after: page !important;
+            min-height: auto !important;
+            margin-bottom: 0 !important;
+        }
+
+        .traveler-print-area .print-page:last-child {
+            page-break-after: auto !important;
+            break-after: auto !important;
+        }
+
+        .traveler-print-area .print-page:last-of-type {
+            page-break-after: auto !important;
+            break-after: auto !important;
+        }
+
+        .traveler-print-area > *:last-child {
+            page-break-after: auto !important;
+            break-after: auto !important;
+        }
+    }
+    /* PRINT_PACKET_PAGE_BREAK_FIX_END */
+</style>
+@using Microsoft.Data.SqlClient
+@using Dapper
+@page "/production-orders/{ProductionOrderId:long}"
+@rendermode InteractiveServer
+
+@using Microsoft.JSInterop
+
+@inject IConfiguration Config
+@inject IProductionOrderService ProductionOrderService
+@inject IShipmentService ShipmentService
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Production Order</PageTitle>
+
+<style>
+    .traveler-print-area {
+        display: none;
+    }
+
+    @@media print {
+        body * {
+            visibility: hidden;
+        }
+
+        .traveler-print-area,
+        .traveler-print-area * {
+            visibility: visible;
+        }
+
+        .traveler-print-area {
+            display: block;
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            padding: 24px;
+            background: white;
+            color: black;
+            font-family: Arial, sans-serif;
+        }
+
+        .screen-area {
+            display: none !important;
+        }
+
+        .print-revision-notice {
+            border: 2px solid #222;
+            padding: 10px;
+            margin: 0 0 16px 0;
+            background: #fff7d6;
+        }
+
+        .print-revision-title {
+            font-size: 16px;
+            font-weight: 800;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        .print-revision-summary {
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .print-revision-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+
+        .print-revision-table th {
+            border: 1px solid #222;
+            padding: 5px;
+            text-align: left;
+            background: #e5e5e5;
+        }
+
+        .print-revision-table td {
+            border: 1px solid #222;
+            padding: 5px;
+            vertical-align: top;
+        }
+        .traveler-print-area table {
+            font-size: 10px;
+        }
+
+        .traveler-print-area th,
+        .traveler-print-area td {
+            padding: 3px 4px;
+        }
+
+        .traveler-print-area h3 {
+            margin: 8px 0 5px 0;
+        }
+
+        .traveler-print-area p {
+            margin: 4px 0;
+        }
+
+        .print-revision-notice {
+            margin-bottom: 8px;
+            padding: 7px;
+        }
+
+        .print-revision-title {
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+
+        .print-revision-summary {
+            font-size: 10px;
+            margin-bottom: 4px;
+        }
+
+        .print-revision-table {
+            font-size: 9px;
+        }
+
+        .print-revision-table th,
+        .print-revision-table td {
+            padding: 3px;
+        }
+
+        .print-compact-table {
+            font-size: 10px;
+        }
+        .print-page {
+            page-break-after: always;
+            break-after: page;
+            min-height: auto;
+            margin-bottom: 12px;
+        }
+
+        .print-page:not(:last-child) {
+            page-break-after: always;
+            break-after: page;
+        }
+
+        .traveler-print-area > *:last-child {
+            page-break-after: auto !important;
+            break-after: auto !important;
+        }
+
+        .print-header {
+            border-bottom: 2px solid #222;
+            margin-bottom: 8px;
+            padding-bottom: 6px;
+        }
+
+        .print-title {
+            font-size: 18px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .print-subtitle {
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .print-small {
+            font-size: 12px;
+        }
+
+        .barcode-box {
+            border: 1px solid #333;
+            padding: 12px;
+            text-align: center;
+            margin-top: 10px;
+            background: white;
+        }
+
+        .barcode-label {
+            font-size: 11px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .barcode-pair {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 24px;
+            flex-wrap: nowrap;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+        }
+
+        th,
+        td {
+            border: 1px solid #333;
+            padding: 6px;
+            font-size: 12px;
+            vertical-align: top;
+        }
+
+        th {
+            background: #efefef;
+        }
+    }
+    /* PRINT_PACKET_PAGE_BREAK_FIX_START */
+    @@media print {
+        .traveler-print-area .print-page {
+            page-break-after: always !important;
+            break-after: page !important;
+            min-height: auto !important;
+            margin-bottom: 0 !important;
+        }
+
+        .traveler-print-area .print-page:last-child {
+            page-break-after: auto !important;
+            break-after: auto !important;
+        }
+
+        .traveler-print-area .print-page:last-of-type {
+            page-break-after: auto !important;
+            break-after: auto !important;
+        }
+
+        .traveler-print-area > *:last-child {
+            page-break-after: auto !important;
+            break-after: auto !important;
+        }
+    }
+    /* PRINT_PACKET_PAGE_BREAK_FIX_END */
+</style>
+
+@if (!string.IsNullOrWhiteSpace(ErrorMessage))
+{
+    <div style="background:#f8d7da; color:#842029; border:1px solid #f5c2c7; padding:12px; margin-bottom:14px; border-radius:8px;">
+        <strong>Workflow Validation</strong><br />
+        @ErrorMessage
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(SaveMessage))
+{
+    <div style="background:#d1e7dd; color:#0f5132; border:1px solid #badbcc; padding:12px; margin-bottom:14px; border-radius:8px;">
+        @SaveMessage
+    </div>
+}
+
+@if (Header is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="screen-area">
+        <h3>Production Order @Header.ProductionOrderNumber</h3>
+        @* Traceability Chain *@
+        <div style="border:1px solid #d7d7d7; border-radius:8px; padding:12px; margin-bottom:16px;">
+            <div style="display:grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap:10px;">
+                <div style="border:1px solid #ddd; border-radius:6px; padding:8px 10px;">
+                    <div style="font-size:12px; color:#666;">Quote #</div>
+                    <strong>@DisplayTrace(DisplayQuoteEstimate())</strong>
+                </div>
+
+                <div style="border:1px solid #ddd; border-radius:6px; padding:8px 10px;">
+                    <div style="font-size:12px; color:#666;">Sales Order #</div>
+                    <strong>@DisplayTrace(Header.SalesOrderNumber)</strong>
+                </div>
+
+                <div style="border:1px solid #ddd; border-radius:6px; padding:8px 10px;">
+                    <div style="font-size:12px; color:#666;">Production Order #</div>
+                    <strong>@DisplayTrace(Header.ProductionOrderNumber)</strong>
+                </div>
+            </div>
+        </div>
+
+
+        <div style="margin-bottom:20px;">
+            <strong>Customer:</strong> @Header.CustomerName<br />
+            <strong>Status:</strong>
+            <span style="@GetStatusStyle(Header.Status)">
+                @Header.Status
+            </span><br />
+            <strong>Sales Order:</strong> @Header.SalesOrderNumber
+        </div>
+
+        <div style="margin-bottom:20px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button @onclick='() => SetOrderStatusAsync("QUEUED")'>Queue</button>
+            <button @onclick='() => SetOrderStatusAsync("IN_PROGRESS")' disabled="@IsProductionBlockedByRevisionAck">Start Production</button>
+            <button @onclick='() => SetOrderStatusAsync("ON_HOLD")'>Hold</button>
+            <button @onclick='() => SetOrderStatusAsync("COMPLETE")' disabled="@IsProductionBlockedByRevisionAck">Complete</button>
+            <button @onclick='() => SetOrderStatusAsync("CANCELLED")'>Cancel</button>
+            <button @onclick="PrintTravelerAsync">Print Packet</button>
+@if (ProductionGateStatus?.RequiresAcknowledgement == true)
+{
+    <div class="production-ack-gate-warning">
+        @ProductionGateStatus.GateMessage
+    </div>
+}
+else if (ProductionGateStatus?.LatestAppliedRevisionNo is not null)
+{
+    <div class="production-ack-gate-success">
+        @ProductionGateStatus.GateMessage
+    </div>
+}
+
+            @if (ShipmentSummary is not null && ShipmentSummary.ShipmentId > 0)
+            {
+                <button type="button" @onclick="OpenShipmentFromProductionAsync">
+                    Open Shipment
+                </button>
+            }
+            else
+            {
+                <button @onclick="CreateShipmentAsync" disabled="@(IsProductionBlockedByRevisionAck || IsShipmentBlockedByRevisionWorkflow)">
+                    Create Shipment
+                </button>
+            }
+        </div>
+
+        <!-- SHIPMENT_HANDOFF_PANEL -->
+        <div style="border:1px solid #d7d7d7; border-radius:8px; padding:14px; margin-bottom:16px; background:#fafafa;">
+            <div style="display:flex; justify-content:space-between; gap:14px; align-items:flex-start; flex-wrap:wrap;">
+                <div>
+                    <h3 style="margin:0 0 10px 0;">Shipment Handoff</h3>
+
+                    @if (ShipmentSummary is null)
+                    {
+                        <div style="color:#666;">
+                            No shipment has been created yet for this production order.
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="display:grid; grid-template-columns:160px 1fr; gap:6px 14px;">
+                            <div style="font-weight:700;">Shipment</div>
+                            <div>@DisplayTrace(ShipmentSummary.ShipmentNumber)</div>
+
+                            <div style="font-weight:700;">Shipment Status</div>
+                            <div>@DisplayTrace(ShipmentSummary.ShipmentStatus)</div>
+
+                            <div style="font-weight:700;">Packing Slip</div>
+                            <div>
+                                @(ShipmentSummary.LastPackingSlipPrintedAt.HasValue
+                                    ? $"Printed {ShipmentSummary.LastPackingSlipPrintedAt.Value.ToString("MM/dd/yyyy")} by {DisplayTrace(ShipmentSummary.LastPackingSlipPrintedBy)}"
+                                    : "Not printed")
+                            </div>
+
+                            <div style="font-weight:700;">Inventory Posted</div>
+                            <div>
+                                @(ShipmentSummary.LastPostedAt.HasValue
+                                    ? $"Posted {ShipmentSummary.LastPostedAt.Value.ToString("MM/dd/yyyy")} by {DisplayTrace(ShipmentSummary.LastPostedBy)}"
+                                    : "Not posted")
+                            </div>
+
+                            <div style="font-weight:700;">Ship Date</div>
+                            <div>@(ShipmentSummary.ShipDate.HasValue ? ShipmentSummary.ShipDate.Value.ToString("MM/dd/yyyy") : "-")</div>
+
+                            <div style="font-weight:700;">Carrier / Tracking</div>
+                            <div>@DisplayTrace(ShipmentSummary.Carrier) / @DisplayTrace(ShipmentSummary.TrackingNumber)</div>
+                        </div>
+                    }
+                </div>
+
+                <div style="display:flex; gap:8px; align-items:center;">
+                    @if (ShipmentSummary is not null)
+                    {
+                        <button type="button" @onclick="OpenShipmentFromProductionAsync">
+                            Open Shipment
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-bottom:14px; display:flex; gap:10px;">
+            <button @onclick='() => ActiveTab = "LINES"'>Lines</button>
+            <button @onclick='() => ActiveTab = "ROUTING"'>Department Routing</button>
+        </div>
+
+        @if (ActiveTab == "LINES")
+        {
+            <h4>Production Lines</h4>
+
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("LINE")'>Line @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "LINE")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("PRODUCT")'>Product @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "PRODUCT")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("BRAND")'>Brand @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "BRAND")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("TYPE")'>Type @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "TYPE")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("WIDTH")'>W @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "WIDTH")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("HEIGHT")'>H @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "HEIGHT")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("QTY")'>Qty @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "QTY")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("PRODUCED")'>Produced @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "PRODUCED")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("DAMAGED")'>Damaged @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "DAMAGED")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("STATUS")'>Status @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "STATUS")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortProductionLines("NOTES")'>Notes @SortIndicator(ProductionLineSort, ProductionLineSortAscending, "NOTES")</th>
+                        <th></th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var row in SortedProductionLines)
+                    {
+                        <tr style="@GetRowStyle(row.Status)">
+                            <td>@row.LineNo</td>
+                            <td>@row.ProductName</td>
+                            <td>@row.Brand</td>
+                            <td>@row.ProductType</td>
+                            <td>@FormatDecimal2(row.WidthIn)</td>
+                            <td>@FormatDecimal2(row.HeightIn)</td>
+                            <td>@FormatDecimal1(row.Quantity)</td>
+                            <td><input @bind="row.QtyProduced" style="width:80px;" /></td>
+                            <td><input @bind="row.QtyDamaged" style="width:80px;" /></td>
+
+                            <td>
+                                <select @bind="row.Status">
+                                    <option>QUEUED</option>
+                                    <option>IN_PROGRESS</option>
+                                    <option>ON_HOLD</option>
+                                    <option>COMPLETE</option>
+                                    <option>CANCELLED</option>
+                                </select>
+                            </td>
+
+                            <td><input @bind="row.ProductionNotes" style="width:180px;" /></td>
+                            <td><button @onclick="() => SaveLineAsync(row)">Save</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (ActiveTab == "ROUTING")
+        {
+            <h4>Department Routing</h4>
+
+            @foreach (var lineGroup in SortedRoutingSteps.GroupBy(x => x.ProductionOrderLineId).OrderBy(x => x.First().LineNo))
+            {
+                var first = lineGroup.First();
+
+                <div style="border:1px solid #ddd; border-radius:8px; padding:12px; margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <div>
+                            <strong>Line @first.LineNo:</strong> @first.ProductName<br />
+                            <span style="color:#666;">
+                                @first.Brand | @first.ProductType | Qty @FormatDecimal1(first.Quantity)
+                            </span>
+                        </div>
+
+                        <div>@GetLineRoutingSummary(lineGroup.ToList())</div>
+                    </div>
+
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th style="cursor:pointer;" @onclick='() => SortRoutingSteps("SEQ")'>Seq @SortIndicator(RoutingStepSort, RoutingStepSortAscending, "SEQ")</th>
+                                <th style="cursor:pointer;" @onclick='() => SortRoutingSteps("DEPARTMENT")'>Department @SortIndicator(RoutingStepSort, RoutingStepSortAscending, "DEPARTMENT")</th>
+                                <th style="cursor:pointer;" @onclick='() => SortRoutingSteps("STATUS")'>Status @SortIndicator(RoutingStepSort, RoutingStepSortAscending, "STATUS")</th>
+                                <th style="cursor:pointer;" @onclick='() => SortRoutingSteps("ASSIGNED")'>Assigned To @SortIndicator(RoutingStepSort, RoutingStepSortAscending, "ASSIGNED")</th>
+                                <th style="cursor:pointer;" @onclick='() => SortRoutingSteps("STARTED")'>Started @SortIndicator(RoutingStepSort, RoutingStepSortAscending, "STARTED")</th>
+                                <th style="cursor:pointer;" @onclick='() => SortRoutingSteps("COMPLETED")'>Completed @SortIndicator(RoutingStepSort, RoutingStepSortAscending, "COMPLETED")</th>
+                                <th style="cursor:pointer;" @onclick='() => SortRoutingSteps("NOTES")'>Notes @SortIndicator(RoutingStepSort, RoutingStepSortAscending, "NOTES")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var step in lineGroup.OrderBy(x => x.RouteSequence))
+                            {
+                                <tr style="@GetRoutingRowStyle(step.Status)">
+                                    <td>@step.RouteSequence</td>
+                                    <td><strong>@step.DepartmentName</strong></td>
+                                    <td><span style="@GetRoutingStatusStyle(step.Status)">@step.Status</span></td>
+                                    <td><input @bind="step.AssignedTo" style="width:120px;" /></td>
+                                    <td>@(step.StartedAt?.ToString("MM/dd/yyyy") ?? "")</td>
+                                    <td>@(step.CompletedAt?.ToString("MM/dd/yyyy") ?? "")</td>
+                                    <td><input @bind="step.Notes" style="width:180px;" /></td>
+
+                                    <td style="white-space:nowrap;">
+                                        <button @onclick="() => SaveRoutingStepAsync(step)" disabled="@IsProductionBlockedByRevisionAck">Save</button>
+                                        <button @onclick="() => StartRoutingStepAsync(step)" disabled="@IsProductionBlockedByRevisionAck">Start</button>
+                                        <button @onclick="() => CompleteRoutingStepAsync(step)" disabled="@IsProductionBlockedByRevisionAck">Complete</button>
+
+                                        @if (step.Status == "IN_PROGRESS")
+                                        {
+                                            <button @onclick="() => ResetRoutingStepAsync(step)">Reset</button>
+                                        }
+
+                                        @if (step.Status == "COMPLETE")
+                                        {
+                                            <button @onclick="() => ReopenRoutingStepAsync(step)">Reopen</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="traveler-print-area">
+        <div class="print-page">
+            <div class="print-header">
+                <div class="print-title">4Walls ERP Production Traveler</div>
+                
+                <!-- PRINT_REVISION_NOTICE_INSERTED -->
+                <ProductionRevisionPrintNotice ProductionOrderId="ProductionOrderId" />
+<div class="print-subtitle">Production Order: @DisplayTrace(Header.ProductionOrderNumber)</div>
+                <div class="print-small">
+                    Quote: @DisplayTrace(DisplayQuoteEstimate()) |
+                    Sales Order: @DisplayTrace(Header.SalesOrderNumber) |
+                    Customer: @DisplayTrace(Header.CustomerName) |
+                    Project: @DisplayTrace(Header.ProjectName) |
+                    Printed: @DateTime.Now.ToString("MM/dd/yyyy")
+                </div>
+            </div>
+
+            <table>
+                <tbody>
+                    <tr>
+                        <td><strong>Quote / Estimate #</strong></td>
+                        <td>@DisplayTrace(DisplayQuoteEstimate())</td>
+                        <td><strong>Sales Order</strong></td>
+                        <td>@DisplayTrace(Header.SalesOrderNumber)</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Production Order</strong></td>
+                        <td>@DisplayTrace(Header.ProductionOrderNumber)</td>
+                        <td><strong>Status</strong></td>
+                        <td>@DisplayTrace(Header.Status)</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Customer</strong></td>
+                        <td>@DisplayTrace(Header.CustomerName)</td>
+                        <td><strong>Project</strong></td>
+                        <td>@DisplayTrace(Header.ProjectName)</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Estimate</strong></td>
+                        <td>@Header.EstimateNumber</td>
+                        <td><strong>Due Date</strong></td>
+                        <td>@(Header.DueDate?.ToString("MM/dd/yyyy") ?? "")</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="barcode-box">
+                <div class="barcode-label">PRODUCTION ORDER BARCODE / QR</div>
+                <div class="barcode-pair">
+                    @((MarkupString)BuildBarcodeSvg($"PO:{Header.ProductionOrderId}", 70, 2, true))
+                    @((MarkupString)BuildQrHtml($"PO:{Header.ProductionOrderId}", 115, true))
+                </div>
+            </div>
+
+            <h3>Production Lines</h3>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Line</th>
+                        <th>Product</th>
+                        <th>Brand</th>
+                        <th>Type</th>
+                        <th>Width</th>
+                        <th>Height</th>
+                        <th>Qty</th>
+                        <th>Status</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var row in SortedProductionLines)
+                    {
+                        <tr>
+                            <td>@row.LineNo</td>
+                            <td>@row.ProductName</td>
+                            <td>@row.Brand</td>
+                            <td>@row.ProductType</td>
+                            <td>@FormatDecimal2(row.WidthIn)</td>
+                            <td>@FormatDecimal2(row.HeightIn)</td>
+                            <td>@FormatDecimal1(row.Quantity)</td>
+                            <td>@row.Status</td>
+                            <td>@row.ProductionNotes</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="print-page">
+            <div class="print-header">
+                <div class="print-title">Material Pull Sheet</div>
+                <div class="print-subtitle">Production Order: @DisplayTrace(Header.ProductionOrderNumber)</div>
+                <div class="print-small">
+                    Quote: @DisplayTrace(DisplayQuoteEstimate()) |
+                    Sales Order: @DisplayTrace(Header.SalesOrderNumber) |
+                    Customer: @DisplayTrace(Header.CustomerName) |
+                    Project: @DisplayTrace(Header.ProjectName) |
+                    Printed: @DateTime.Now.ToString("MM/dd/yyyy")
+                </div>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Product / Substrate</th>
+                        <th>Brand</th>
+                        <th>Total Qty</th>
+                        <th>Total SqFt</th>
+                        <th>Warehouse Pull</th>
+                        <th>Operator Initials</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var material in MaterialPullRows)
+                    {
+                        <tr>
+                            <td>@material.Product</td>
+                            <td>@material.Brand</td>
+                            <td>@material.TotalQty.ToString("N1")</td>
+                            <td>@material.TotalSqFt.ToString("N2")</td>
+                            <td></td>
+                            <td></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div class="barcode-box">
+                <div class="barcode-label">PRODUCTION ORDER BARCODE / QR</div>
+                <div class="barcode-pair">
+                    @((MarkupString)BuildBarcodeSvg($"PO:{Header.ProductionOrderId}", 70, 2, true))
+                    @((MarkupString)BuildQrHtml($"PO:{Header.ProductionOrderId}", 115, true))
+                </div>
+            </div>
+        </div>
+        <div class="print-page">
+            <div class="print-header">
+                <div class="print-title">Department Routing Sheet</div>
+                <div class="print-subtitle">Production Order: @DisplayTrace(Header.ProductionOrderNumber)</div>
+                <div class="print-small">
+                    Quote: @DisplayTrace(DisplayQuoteEstimate()) |
+                    Sales Order: @DisplayTrace(Header.SalesOrderNumber) |
+                    Customer: @DisplayTrace(Header.CustomerName) |
+                    Project: @DisplayTrace(Header.ProjectName) |
+                    Printed: @DateTime.Now.ToString("MM/dd/yyyy")
+                </div>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Line</th>
+                        <th>Seq</th>
+                        <th>Department</th>
+                        <th>Status</th>
+                        <th>Assigned</th>
+                        <th>Code128</th>
+                        <th>QR</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var step in RoutingSteps.OrderBy(x => x.LineNo).ThenBy(x => x.RouteSequence))
+                    {
+                        <tr>
+                            <td>@step.LineNo</td>
+                            <td>@step.RouteSequence</td>
+                            <td>@step.DepartmentName</td>
+                            <td>@step.Status</td>
+                            <td>@step.AssignedTo</td>
+                            <td>
+                                @((MarkupString)BuildBarcodeSvg($"ROUTE:{step.RoutingId}", 48, 1, true))
+                            </td>
+                            <td>
+                                @((MarkupString)BuildQrHtml($"ROUTE:{step.RoutingId}", 80, false))
+                                <div style="font-size:10px;font-weight:700;text-align:center;">ROUTE:@step.RoutingId</div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="print-page">
+            <div class="print-header">
+                <div class="print-title">Shop Floor Sign-Off</div>
+                <div class="print-subtitle">Production Order: @DisplayTrace(Header.ProductionOrderNumber)</div>
+                <div class="print-small">
+                    Quote: @DisplayTrace(DisplayQuoteEstimate()) |
+                    Sales Order: @DisplayTrace(Header.SalesOrderNumber) |
+                    Customer: @DisplayTrace(Header.CustomerName) |
+                    Project: @DisplayTrace(Header.ProjectName) |
+                    Printed: @DateTime.Now.ToString("MM/dd/yyyy")
+                </div>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Step</th>
+                        <th>Operator</th>
+                        <th>Start</th>
+                        <th>Complete</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    <tr><td>Material Pull</td><td></td><td></td><td></td><td></td></tr>
+                    <tr><td>Print</td><td></td><td></td><td></td><td></td></tr>
+                    <tr><td>Coating / Lamination</td><td></td><td></td><td></td><td></td></tr>
+                    <tr><td>Finishing / Cutting</td><td></td><td></td><td></td><td></td></tr>
+                    <tr><td>Quality Check</td><td></td><td></td><td></td><td></td></tr>
+                    <tr><td>Packing</td><td></td><td></td><td></td><td></td></tr>
+                    <tr><td>Shipping</td><td></td><td></td><td></td><td></td></tr>
+                </tbody>
+            </table>
+
+            <div class="barcode-box">
+                <div class="barcode-label">PRODUCTION ORDER BARCODE / QR</div>
+                <div class="barcode-pair">
+                    @((MarkupString)BuildBarcodeSvg($"PO:{Header.ProductionOrderId}", 70, 2, true))
+                    @((MarkupString)BuildQrHtml($"PO:{Header.ProductionOrderId}", 115, true))
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+<ProductionRevisionPanel ProductionOrderId="ProductionOrderId" OnAcknowledged="HandleProductionRevisionAcknowledgedAsync" />
+
+<ProductionPrintPacketHistory @ref="PrintHistoryRef" ProductionOrderId="ProductionOrderId" />
+@code {
+    private ProductionShipmentGateStatus? ShipmentGateStatus;
+    private ProductionShipmentSummary? ShipmentSummary;
+    private bool IsShipmentBlockedByRevisionWorkflow => ShipmentGateStatus?.ShipmentBlocked == true;
+
+    private ProductionPrintPacketHistory? PrintHistoryRef;
+
+    private ProductionAcknowledgementGateStatus? ProductionGateStatus;
+    private bool IsProductionBlockedByRevisionAck => ProductionGateStatus?.RequiresAcknowledgement == true;
+
+    [Parameter] public long ProductionOrderId { get; set; }
+
+    private ProductionOrderHeaderDto? Header;
+    private List<ProductionOrderLineDto> Lines = new();
+    private List<ProductionRoutingStepDto> RoutingSteps = new();
+    private List<MaterialPullRow> MaterialPullRows = new();
+
+    private string ProductionLineSort = "LINE";
+    private bool ProductionLineSortAscending = true;
+
+    private string RoutingStepSort = "SEQ";
+    private bool RoutingStepSortAscending = true;
+
+    private string SaveMessage = "";
+    private string ErrorMessage = "";
+    private string ActiveTab = "ROUTING";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+
+    private string DisplayQuoteEstimate()
+    {
+        if (Header is not null && !string.IsNullOrWhiteSpace(Header.EstimateNumber))
+            return Header.EstimateNumber;
+
+        if (Header is not null && !string.IsNullOrWhiteSpace(Header.QuoteNumber))
+            return Header.QuoteNumber;
+
+        return "";
+    }
+    private static string DisplayTrace(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private IEnumerable<ProductionOrderLineDto> SortedProductionLines
+    {
+        get
+        {
+            IEnumerable<ProductionOrderLineDto> query = Lines;
+
+            query = ProductionLineSort switch
+            {
+                "LINE" => ProductionLineSortAscending ? query.OrderBy(x => x.LineNo) : query.OrderByDescending(x => x.LineNo),
+                "PRODUCT" => ProductionLineSortAscending ? query.OrderBy(x => x.ProductName) : query.OrderByDescending(x => x.ProductName),
+                "BRAND" => ProductionLineSortAscending ? query.OrderBy(x => x.Brand) : query.OrderByDescending(x => x.Brand),
+                "TYPE" => ProductionLineSortAscending ? query.OrderBy(x => x.ProductType) : query.OrderByDescending(x => x.ProductType),
+                "WIDTH" => ProductionLineSortAscending ? query.OrderBy(x => x.WidthIn) : query.OrderByDescending(x => x.WidthIn),
+                "HEIGHT" => ProductionLineSortAscending ? query.OrderBy(x => x.HeightIn) : query.OrderByDescending(x => x.HeightIn),
+                "QTY" => ProductionLineSortAscending ? query.OrderBy(x => x.Quantity) : query.OrderByDescending(x => x.Quantity),
+                "PRODUCED" => ProductionLineSortAscending ? query.OrderBy(x => x.QtyProduced) : query.OrderByDescending(x => x.QtyProduced),
+                "DAMAGED" => ProductionLineSortAscending ? query.OrderBy(x => x.QtyDamaged) : query.OrderByDescending(x => x.QtyDamaged),
+                "STATUS" => ProductionLineSortAscending ? query.OrderBy(x => x.Status) : query.OrderByDescending(x => x.Status),
+                "NOTES" => ProductionLineSortAscending ? query.OrderBy(x => x.ProductionNotes) : query.OrderByDescending(x => x.ProductionNotes),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private IEnumerable<ProductionRoutingStepDto> SortedRoutingSteps
+    {
+        get
+        {
+            IEnumerable<ProductionRoutingStepDto> query = RoutingSteps;
+
+            query = RoutingStepSort switch
+            {
+                "SEQ" => RoutingStepSortAscending ? query.OrderBy(x => x.RouteSequence) : query.OrderByDescending(x => x.RouteSequence),
+                "DEPARTMENT" => RoutingStepSortAscending ? query.OrderBy(x => x.DepartmentName) : query.OrderByDescending(x => x.DepartmentName),
+                "STATUS" => RoutingStepSortAscending ? query.OrderBy(x => x.Status) : query.OrderByDescending(x => x.Status),
+                "ASSIGNED" => RoutingStepSortAscending ? query.OrderBy(x => x.AssignedTo) : query.OrderByDescending(x => x.AssignedTo),
+                "STARTED" => RoutingStepSortAscending ? query.OrderBy(x => x.StartedAt) : query.OrderByDescending(x => x.StartedAt),
+                "COMPLETED" => RoutingStepSortAscending ? query.OrderBy(x => x.CompletedAt) : query.OrderByDescending(x => x.CompletedAt),
+                "NOTES" => RoutingStepSortAscending ? query.OrderBy(x => x.Notes) : query.OrderByDescending(x => x.Notes),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortProductionLines(string column)
+    {
+        if (string.Equals(ProductionLineSort, column, StringComparison.OrdinalIgnoreCase))
+            ProductionLineSortAscending = !ProductionLineSortAscending;
+        else
+        {
+            ProductionLineSort = column;
+            ProductionLineSortAscending = true;
+        }
+    }
+
+    private void SortRoutingSteps(string column)
+    {
+        if (string.Equals(RoutingStepSort, column, StringComparison.OrdinalIgnoreCase))
+            RoutingStepSortAscending = !RoutingStepSortAscending;
+        else
+        {
+            RoutingStepSort = column;
+            RoutingStepSortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string currentSort, bool ascending, string column)
+    {
+        if (!string.Equals(currentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return ascending ? "▲" : "▼";
+    }
+
+    private async Task LoadAsync()
+    {
+        Header = await ProductionOrderService.GetProductionOrderAsync(ProductionOrderId);
+        Lines = await ProductionOrderService.GetProductionOrderLinesAsync(ProductionOrderId);
+        RoutingSteps = await ProductionOrderService.GetProductionRoutingStepsAsync(ProductionOrderId);
+        await LoadProductionGateStatusAsync();
+        await LoadProductionShipmentGateStatusAsync();
+        await LoadProductionShipmentSummaryAsync();
+
+        BuildMaterialPullSheet();
+    }
+
+    private async Task HandleProductionRevisionAcknowledgedAsync()
+    {
+        await LoadProductionGateStatusAsync();
+        await LoadProductionShipmentGateStatusAsync();
+        await LoadProductionShipmentSummaryAsync();
+        StateHasChanged();
+    }
+    private async Task LoadProductionGateStatusAsync()
+    {
+        ProductionGateStatus = null;
+
+        if (ProductionOrderId <= 0)
+            return;
+
+        using var conn = GetConnectionForRevisionGate();
+
+        ProductionGateStatus =
+            await conn.QueryFirstOrDefaultAsync<ProductionAcknowledgementGateStatus>(
+                "dbo.usp_ProductionRevisionAcknowledgement_GetGateStatus",
+                new { ProductionOrderId },
+                commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private SqlConnection GetConnectionForRevisionGate()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private sealed class ProductionAcknowledgementGateStatus
+    {
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+        public bool RequiresAcknowledgement { get; set; }
+        public string? GateMessage { get; set; }
+    }
+    private void BuildMaterialPullSheet()
+    {
+        MaterialPullRows =
+            Lines
+                .GroupBy(x => new
+                {
+                    Product = x.ProductName ?? "",
+                    Brand = x.Brand ?? ""
+                })
+                .Select(g => new MaterialPullRow
+                {
+                    Product = g.Key.Product,
+                    Brand = g.Key.Brand,
+                    TotalQty = g.Sum(x => x.Quantity ?? 0m),
+                    TotalSqFt =
+                        g.Sum(x =>
+                            ((x.WidthIn ?? 0m)
+                             * (x.HeightIn ?? 0m)
+                             * (x.Quantity ?? 0m))
+                            / 144m)
+                })
+                .OrderBy(x => x.Product)
+                .ToList();
+    }
+
+    private async Task SetOrderStatusAsync(string status)
+    {
+        ErrorMessage = "";
+        SaveMessage = "";
+
+        try
+        {
+            await ProductionOrderService.UpdateProductionOrderStatusAsync(ProductionOrderId, status);
+            await LoadAsync();
+            SaveMessage = $"Production order status updated to {status}.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task SaveLineAsync(ProductionOrderLineDto row)
+    {
+        ErrorMessage = "";
+        SaveMessage = "";
+
+        try
+        {
+            await ProductionOrderService.UpdateProductionOrderLineTrackingAsync(row);
+            await LoadAsync();
+            SaveMessage = $"Line {row.LineNo} saved.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task SaveRoutingStepAsync(ProductionRoutingStepDto step)
+    {
+        ErrorMessage = "";
+        SaveMessage = "";
+
+        try
+        {
+            await ProductionOrderService.UpdateProductionRoutingStepAsync(step, "blazor-ui");
+            await LoadAsync();
+            SaveMessage = $"{step.DepartmentName} step saved.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task StartRoutingStepAsync(ProductionRoutingStepDto step)
+    {
+        ErrorMessage = "";
+        SaveMessage = "";
+
+        try
+        {
+            await ProductionOrderService.StartProductionRoutingStepAsync(step.RoutingId, "blazor-ui");
+            await LoadAsync();
+            SaveMessage = $"{step.DepartmentName} started.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task CompleteRoutingStepAsync(ProductionRoutingStepDto step)
+    {
+        ErrorMessage = "";
+        SaveMessage = "";
+
+        try
+        {
+            await ProductionOrderService.CompleteProductionRoutingStepAsync(step.RoutingId, "blazor-ui", step.Notes);
+            await LoadAsync();
+            SaveMessage = $"{step.DepartmentName} completed.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task ResetRoutingStepAsync(ProductionRoutingStepDto step)
+    {
+        ErrorMessage = "";
+        SaveMessage = "";
+
+        try
+        {
+            await ProductionOrderService.ResetProductionRoutingStepAsync(step.RoutingId, "blazor-ui");
+            await LoadAsync();
+            SaveMessage = $"{step.DepartmentName} reset to QUEUED.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task ReopenRoutingStepAsync(ProductionRoutingStepDto step)
+    {
+        ErrorMessage = "";
+        SaveMessage = "";
+
+        try
+        {
+            await ProductionOrderService.ReopenProductionRoutingStepAsync(step.RoutingId, "blazor-ui");
+            await LoadAsync();
+            SaveMessage = $"{step.DepartmentName} reopened.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task RefreshPrintHistoryAfterPrintAsync()
+    {
+        if (PrintHistoryRef is not null)
+        {
+            await PrintHistoryRef.RefreshAsync();
+        }
+    }
+    private async Task SaveProductionPrintPacketAuditAsync()
+    {
+        if (ProductionOrderId <= 0)
+            return;
+
+        using var conn = GetConnectionForPrintPacketAudit();
+
+        await conn.QueryFirstOrDefaultAsync<ProductionPrintPacketAuditResult>(
+            "dbo.usp_ProductionPrintPacketAudit_Save",
+            new
+            {
+                ProductionOrderId,
+                PrintedBy = "ERP"
+            },
+            commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private SqlConnection GetConnectionForPrintPacketAudit()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private sealed class ProductionPrintPacketAuditResult
+    {
+        public long ProductionPrintPacketAuditId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+        public string? PrintStatus { get; set; }
+        public string? PrintedBy { get; set; }
+        public DateTime PrintedAt { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+    }
+    private async Task PrintTravelerAsync()
+    {
+        await SaveProductionPrintPacketAuditAsync();
+        await LoadProductionShipmentGateStatusAsync();
+        await RefreshPrintHistoryAfterPrintAsync();
+        await JS.InvokeVoidAsync("window.print");
+    }
+
+    private async Task LoadProductionShipmentGateStatusAsync()
+    {
+        ShipmentGateStatus = null;
+
+        if (ProductionOrderId <= 0)
+            return;
+
+        using var conn = GetConnectionForShipmentGate();
+
+        ShipmentGateStatus =
+            await conn.QueryFirstOrDefaultAsync<ProductionShipmentGateStatus>(
+                "dbo.usp_ProductionShipmentGate_GetStatus",
+                new { ProductionOrderId },
+                commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private SqlConnection GetConnectionForShipmentGate()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private sealed class ProductionShipmentGateStatus
+    {
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+
+        public long? LatestMatchingPrintAuditId { get; set; }
+        public string? LatestMatchingPrintedBy { get; set; }
+        public DateTime? LatestMatchingPrintedAt { get; set; }
+        public string? LatestMatchingPrintStatus { get; set; }
+
+        public bool RequiresAcknowledgement { get; set; }
+        public bool RequiresPacketPrint { get; set; }
+        public bool ShipmentBlocked { get; set; }
+        public string? GateMessage { get; set; }
+    }
+
+    private async Task LoadProductionShipmentSummaryAsync()
+    {
+        ShipmentSummary = null;
+
+        if (ProductionOrderId <= 0)
+            return;
+
+        using var conn = GetConnectionForShipmentGate();
+
+        const string sql = @"
+SELECT TOP (1)
+    sh.ShipmentId,
+    sh.ShipmentNumber,
+    sh.Status AS ShipmentStatus,
+    sh.ShipDate,
+    sh.Carrier,
+    sh.TrackingNumber,
+    lastPackingSlip.PrintedAt AS LastPackingSlipPrintedAt,
+    lastPackingSlip.PrintedBy AS LastPackingSlipPrintedBy,
+    lastPostAudit.PostedAt AS LastPostedAt,
+    lastPostAudit.PostedBy AS LastPostedBy
+FROM dbo.Shipment sh
+OUTER APPLY
+(
+    SELECT TOP (1)
+        pa.PrintedAt,
+        pa.PrintedBy
+    FROM dbo.ShipmentPackingSlipPrintAudit pa
+    WHERE pa.ShipmentId = sh.ShipmentId
+    ORDER BY pa.PrintedAt DESC, pa.ShipmentPackingSlipPrintAuditId DESC
+) lastPackingSlip
+OUTER APPLY
+(
+    SELECT TOP (1)
+        spa.PostedAt,
+        spa.PostedBy
+    FROM dbo.ShipmentPostAudit spa
+    WHERE spa.ShipmentId = sh.ShipmentId
+    ORDER BY spa.PostedAt DESC, spa.ShipmentPostAuditId DESC
+) lastPostAudit
+WHERE sh.ProductionOrderId = @ProductionOrderId
+  AND ISNULL(sh.IsActive, 1) = 1
+ORDER BY sh.ShipmentId DESC;";
+
+        ShipmentSummary =
+            await conn.QueryFirstOrDefaultAsync<ProductionShipmentSummary>(
+                sql,
+                new { ProductionOrderId });
+    }
+
+    private Task OpenShipmentFromProductionAsync()
+    {
+        if (ShipmentSummary is not null && ShipmentSummary.ShipmentId > 0)
+        {
+            Nav.NavigateTo($"/shipments/{ShipmentSummary.ShipmentId}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private sealed class ProductionShipmentSummary
+    {
+        public long ShipmentId { get; set; }
+        public string? ShipmentNumber { get; set; }
+        public string? ShipmentStatus { get; set; }
+        public DateTime? ShipDate { get; set; }
+        public string? Carrier { get; set; }
+        public string? TrackingNumber { get; set; }
+        public DateTime? LastPackingSlipPrintedAt { get; set; }
+        public string? LastPackingSlipPrintedBy { get; set; }
+        public DateTime? LastPostedAt { get; set; }
+        public string? LastPostedBy { get; set; }
+    }
+
+    private async Task CreateShipmentAsync()
+    {
+        await LoadProductionGateStatusAsync();
+        await LoadProductionShipmentGateStatusAsync();
+        await LoadProductionShipmentSummaryAsync();
+
+        if (ShipmentSummary is not null && ShipmentSummary.ShipmentId > 0)
+        {
+            SaveMessage = "Existing shipment found for this production order. Opening shipment instead of creating a duplicate.";
+            Nav.NavigateTo($"/shipments/{ShipmentSummary.ShipmentId}");
+            return;
+        }
+
+        if (IsProductionBlockedByRevisionAck || IsShipmentBlockedByRevisionWorkflow)
+        {
+            ErrorMessage = ShipmentGateStatus?.GateMessage
+                ?? ProductionGateStatus?.GateMessage
+                ?? "Shipment gate blocked shipment creation.";
+
+            return;
+        }
+        var shipmentId = await ShipmentService.CreateFromProductionOrderAsync(ProductionOrderId);
+        await LoadProductionShipmentSummaryAsync();
+        Nav.NavigateTo($"/shipments/{shipmentId}");
+    }
+
+    private string GetLineRoutingSummary(List<ProductionRoutingStepDto> steps)
+    {
+        var completed = steps.Count(x => x.Status == "COMPLETE");
+        return $"{completed}/{steps.Count} steps complete";
+    }
+
+    private string GetStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "QUEUED" => "background:#fff3cd;padding:4px 8px;border-radius:4px;",
+            "IN_PROGRESS" => "background:#cfe2ff;padding:4px 8px;border-radius:4px;",
+            "COMPLETE" => "background:#d1e7dd;padding:4px 8px;border-radius:4px;",
+            "ON_HOLD" => "background:#f8d7da;padding:4px 8px;border-radius:4px;",
+            "CANCELLED" => "background:#e2e3e5;padding:4px 8px;border-radius:4px;",
+            _ => ""
+        };
+    }
+
+    private string GetRoutingStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "QUEUED" => "background:#6c757d;color:white;padding:4px 8px;border-radius:999px;",
+            "IN_PROGRESS" => "background:#ffc107;color:black;padding:4px 8px;border-radius:999px;",
+            "COMPLETE" => "background:#198754;color:white;padding:4px 8px;border-radius:999px;",
+            "ON_HOLD" => "background:#dc3545;color:white;padding:4px 8px;border-radius:999px;",
+            "CANCELLED" => "background:#495057;color:white;padding:4px 8px;border-radius:999px;",
+            _ => ""
+        };
+    }
+
+    private string GetRoutingRowStyle(string? status)
+    {
+        return status switch
+        {
+            "COMPLETE" => "background:#f6fff8;",
+            "IN_PROGRESS" => "background:#fffbea;",
+            "ON_HOLD" => "background:#fff5f5;",
+            _ => ""
+        };
+    }
+
+    private string GetRowStyle(string? status)
+    {
+        return status switch
+        {
+            "COMPLETE" => "background:#f6fff8;",
+            "IN_PROGRESS" => "background:#fffbea;",
+            "ON_HOLD" => "background:#fff5f5;",
+            "CANCELLED" => "background:#f1f3f5; color:#777;",
+            _ => ""
+        };
+    }
+
+    private string FormatDecimal2(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N2") : "0.00";
+    }
+
+    private string FormatDecimal1(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N1") : "0.0";
+    }
+
+    private string BuildQrHtml(string value, int size, bool showText)
+    {
+        var clean = value?.Trim() ?? "";
+
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            return "";
+        }
+
+        var encoded = Uri.EscapeDataString(clean);
+        var text = System.Net.WebUtility.HtmlEncode(clean);
+
+        var label =
+            showText
+                ? $"<div style=\"font-family:Arial;font-size:12px;font-weight:700;text-align:center;margin-top:4px;\">{text}</div>"
+                : "";
+
+        return
+            $"<div style=\"display:inline-block;text-align:center;\">" +
+            $"<img src=\"https://api.qrserver.com/v1/create-qr-code/?size={size}x{size}&data={encoded}\" width=\"{size}\" height=\"{size}\" />" +
+            label +
+            $"</div>";
+    }
+
+    private static readonly string[] Code128Patterns =
+    {
+        "11011001100","11001101100","11001100110","10010011000","10010001100","10001001100",
+        "10011001000","10011000100","10001100100","11001001000","11001000100","11000100100",
+        "10110011100","10011011100","10011001110","10111001100","10011101100","10011100110",
+        "11001110010","11001011100","11001001110","11011100100","11001110100","11101101110",
+        "11101001100","11100101100","11100100110","11101100100","11100110100","11100110010",
+        "11011011000","11011000110","11000110110","10100011000","10001011000","10001000110",
+        "10110001000","10001101000","10001100010","11010001000","11000101000","11000100010",
+        "10110111000","10110001110","10001101110","10111011000","10111000110","10001110110",
+        "11101110110","11010001110","11000101110","11011101000","11011100010","11011101110",
+        "11101011000","11101000110","11100010110","11101101000","11101100010","11100011010",
+        "11101111010","11001000010","11110001010","10100110000","10100001100","10010110000",
+        "10010000110","10000101100","10000100110","10110010000","10110000100","10011010000",
+        "10011000010","10000110100","10000110010","11000010010","11001010000","11110111010",
+        "11000010100","10001111010","10100111100","10010111100","10010011110","10111100100",
+        "10011110100","10011110010","11110100100","11110010100","11110010010","11011011110",
+        "11011110110","11110110110","10101111000","10100011110","10001011110","10111101000",
+        "10111100010","11110101000","11110100010","10111011110","10111101110","11101011110",
+        "11110101110","11010000100","11010010000","11010011100","11000111010","11010111000",
+        "1100011101011"
+    };
+
+    private string BuildBarcodeSvg(string value, int height, int moduleWidth, bool showText)
+    {
+        var clean = value?.Trim() ?? "";
+
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            return "";
+        }
+
+        var codes = new List<int>();
+        codes.Add(104);
+
+        var checksum = 104;
+
+        for (var i = 0; i < clean.Length; i++)
+        {
+            var ascii = clean[i];
+
+            if (ascii < 32 || ascii > 126)
+            {
+                ascii = '?';
+            }
+
+            var codeValue = ascii - 32;
+
+            codes.Add(codeValue);
+
+            checksum += codeValue * (i + 1);
+        }
+
+        codes.Add(checksum % 103);
+        codes.Add(106);
+
+        var pattern = string.Concat(codes.Select(x => Code128Patterns[x]));
+        var width = pattern.Length * moduleWidth;
+        var textHeight = showText ? 22 : 0;
+        var totalHeight = height + textHeight;
+        var x = 0;
+        var bars = new List<string>();
+
+        foreach (var bit in pattern)
+        {
+            if (bit == '1')
+            {
+                bars.Add($"<rect x=\"{x}\" y=\"0\" width=\"{moduleWidth}\" height=\"{height}\" fill=\"black\" />");
+            }
+
+            x += moduleWidth;
+        }
+
+        var escaped = System.Net.WebUtility.HtmlEncode(clean);
+
+        var text =
+            showText
+                ? $"<text x=\"{width / 2}\" y=\"{height + 16}\" text-anchor=\"middle\" font-family=\"Arial\" font-size=\"14\">{escaped}</text>"
+                : "";
+
+        return
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{totalHeight}\" viewBox=\"0 0 {width} {totalHeight}\">"
+            + string.Concat(bars)
+            + text
+            + "</svg>";
+    }
+
+    private sealed class MaterialPullRow
+    {
+        public string Product { get; set; } = "";
+        public string Brand { get; set; } = "";
+        public decimal TotalQty { get; set; }
+        public decimal TotalSqFt { get; set; }
+    }
+}

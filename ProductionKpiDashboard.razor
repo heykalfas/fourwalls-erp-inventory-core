@@ -1,0 +1,337 @@
+@page "/production/kpi-dashboard"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Production KPI Dashboard</PageTitle>
+
+<style>
+    .kpi-shell {
+        padding: 22px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .kpi-header {
+        background: linear-gradient(135deg,#0f172a,#334155);
+        color: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(190px,1fr));
+        gap: 16px;
+        margin-bottom: 22px;
+    }
+
+    .kpi-card {
+        background: white;
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.08);
+        border-left: 7px solid #0d6efd;
+    }
+
+    .kpi-label {
+        color: #666;
+        font-size: 13px;
+        margin-bottom: 8px;
+    }
+
+    .kpi-value {
+        font-size: 34px;
+        font-weight: 800;
+    }
+
+    .panel {
+        background: white;
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.08);
+        margin-bottom: 22px;
+    }
+
+    .panel-title {
+        font-size: 22px;
+        font-weight: 800;
+        margin-bottom: 14px;
+    }
+
+    .bar-wrap {
+        background: #e9ecef;
+        border-radius: 999px;
+        overflow: hidden;
+        height: 18px;
+        margin-top: 6px;
+    }
+
+    .bar {
+        height: 18px;
+        background: #0d6efd;
+    }
+
+    .table th {
+        background: #f5f5f5;
+    }
+</style>
+
+<div class="kpi-shell">
+
+    <div class="kpi-header">
+        <div style="font-size:14px; opacity:.85;">MES Analytics Layer</div>
+        <div style="font-size:40px; font-weight:800;">📊 Production KPI Dashboard</div>
+        <div style="margin-top:8px;">
+            Throughput, labor efficiency, department performance, WIP aging, and production health.
+        </div>
+        <div style="margin-top:12px; font-size:13px; opacity:.8;">
+            Last Refresh: @LastRefresh.ToString("MM/dd/yyyy") | Auto Refresh: Every @RefreshSeconds seconds
+        </div>
+    </div>
+
+    <div style="margin-bottom:18px;">
+        <button @onclick="LoadAsync">Refresh Now</button>
+    </div>
+
+    @if (Summary is not null)
+    {
+        <div class="kpi-grid">
+
+            <div class="kpi-card">
+                <div class="kpi-label">Total Steps</div>
+                <div class="kpi-value">@Summary.TotalRoutingSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#0d6efd;">
+                <div class="kpi-label">Queued</div>
+                <div class="kpi-value">@Summary.QueuedSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#198754;">
+                <div class="kpi-label">Running</div>
+                <div class="kpi-value">@Summary.RunningSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#6610f2;">
+                <div class="kpi-label">Completed</div>
+                <div class="kpi-value">@Summary.CompletedSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#dc3545;">
+                <div class="kpi-label">Overdue</div>
+                <div class="kpi-value">@Summary.OverdueSteps</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#fd7e14;">
+                <div class="kpi-label">Completion %</div>
+                <div class="kpi-value">@Summary.CompletionPercent.ToString("N1")%</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#20c997;">
+                <div class="kpi-label">Total Labor Min</div>
+                <div class="kpi-value">@Summary.TotalLaborMinutes.ToString("N1")</div>
+            </div>
+
+            <div class="kpi-card" style="border-left-color:#6c757d;">
+                <div class="kpi-label">Avg Age Min</div>
+                <div class="kpi-value">@Summary.AvgAgeMinutes.ToString("N0")</div>
+            </div>
+
+        </div>
+    }
+
+    <div class="panel">
+        <div class="panel-title">🏭 Department Performance</div>
+
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Department</th>
+                    <th>Total</th>
+                    <th>Queued</th>
+                    <th>Running</th>
+                    <th>Complete</th>
+                    <th>Overdue</th>
+                    <th>Avg Age</th>
+                    <th>Total Labor</th>
+                    <th>Completion</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in Departments.OrderByDescending(x => x.TotalSteps))
+                {
+                    <tr>
+                        <td><strong>@row.DepartmentName</strong></td>
+                        <td>@row.TotalSteps</td>
+                        <td>@row.QueuedSteps</td>
+                        <td>@row.RunningSteps</td>
+                        <td>@row.CompletedSteps</td>
+                        <td>@row.OverdueSteps</td>
+                        <td>@row.AvgAgeMinutes.ToString("N0") min</td>
+                        <td>@row.TotalLaborMinutes.ToString("N1") min</td>
+                        <td style="min-width:180px;">
+                            <strong>@row.CompletionPercent.ToString("N1")%</strong>
+                            <div class="bar-wrap">
+                                <div class="bar" style="width:@ClampPercent(row.CompletionPercent)%"></div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">👷 Operator Productivity</div>
+
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Operator</th>
+                    <th>Assigned Steps</th>
+                    <th>Running</th>
+                    <th>Completed</th>
+                    <th>Total Labor</th>
+                    <th>Avg Labor</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in Operators.OrderByDescending(x => x.TotalLaborMinutes))
+                {
+                    <tr>
+                        <td><strong>@row.OperatorName</strong></td>
+                        <td>@row.AssignedSteps</td>
+                        <td>@row.RunningSteps</td>
+                        <td>@row.CompletedSteps</td>
+                        <td>@row.TotalLaborMinutes.ToString("N1") min</td>
+                        <td>@row.AvgLaborMinutes.ToString("N1") min</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+@code {
+    private ProductionKpiSummary? Summary;
+    private List<ProductionKpiDepartment> Departments = new();
+    private List<ProductionKpiOperator> Operators = new();
+
+    private DateTime LastRefresh = DateTime.Now;
+    private int RefreshSeconds = 15;
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn = new SqlConnection(Config.GetConnectionString("ERP"));
+
+        Summary =
+            await conn.QueryFirstOrDefaultAsync<ProductionKpiSummary>(
+                "SELECT * FROM dbo.vw_ProductionKpiDashboard");
+
+        var departments =
+            await conn.QueryAsync<ProductionKpiDepartment>(
+                "SELECT * FROM dbo.vw_ProductionKpiByDepartment ORDER BY DepartmentCode");
+
+        Departments = departments.ToList();
+
+        var operators =
+            await conn.QueryAsync<ProductionKpiOperator>(
+                "SELECT * FROM dbo.vw_ProductionKpiByOperator ORDER BY TotalLaborMinutes DESC");
+
+        Operators = operators.ToList();
+
+        LastRefresh = DateTime.Now;
+    }
+
+    private decimal ClampPercent(decimal value)
+    {
+        if (value < 0) return 0;
+        if (value > 100) return 100;
+        return value;
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class ProductionKpiSummary
+    {
+        public DateTime SnapshotDate { get; set; }
+        public int TotalRoutingSteps { get; set; }
+        public int QueuedSteps { get; set; }
+        public int RunningSteps { get; set; }
+        public int HoldSteps { get; set; }
+        public int CompletedSteps { get; set; }
+        public int OverdueSteps { get; set; }
+        public int ActiveProductionOrders { get; set; }
+        public int ActiveProductionLines { get; set; }
+        public int ActiveDepartments { get; set; }
+        public decimal AvgAgeMinutes { get; set; }
+        public int MaxAgeMinutes { get; set; }
+        public decimal AvgLaborMinutes { get; set; }
+        public decimal TotalLaborMinutes { get; set; }
+        public decimal CompletionPercent { get; set; }
+        public decimal RunningPercent { get; set; }
+        public decimal OverduePercent { get; set; }
+    }
+
+    private sealed class ProductionKpiDepartment
+    {
+        public string DepartmentCode { get; set; } = "";
+        public string DepartmentName { get; set; } = "";
+        public int TotalSteps { get; set; }
+        public int QueuedSteps { get; set; }
+        public int RunningSteps { get; set; }
+        public int HoldSteps { get; set; }
+        public int CompletedSteps { get; set; }
+        public int OverdueSteps { get; set; }
+        public decimal AvgAgeMinutes { get; set; }
+        public int MaxAgeMinutes { get; set; }
+        public decimal TotalLaborMinutes { get; set; }
+        public decimal AvgLaborMinutes { get; set; }
+        public decimal CompletionPercent { get; set; }
+    }
+
+    private sealed class ProductionKpiOperator
+    {
+        public string OperatorCode { get; set; } = "";
+        public string OperatorName { get; set; } = "";
+        public int AssignedSteps { get; set; }
+        public int RunningSteps { get; set; }
+        public int CompletedSteps { get; set; }
+        public decimal TotalLaborMinutes { get; set; }
+        public decimal AvgLaborMinutes { get; set; }
+    }
+}

@@ -1,0 +1,782 @@
+@page "/quotes/print/{QuoteId:long}"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+@using Microsoft.JSInterop
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Quote Print View</PageTitle>
+
+<style>
+    body {
+        margin: 0;
+        background: #eef3f8;
+        font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+        color: #1f2937;
+    }
+
+    .print-shell {
+        width: 1120px;
+        max-width: 1120px;
+        margin: 20px auto;
+        background: #ffffff;
+        padding: 34px 42px;
+        box-sizing: border-box;
+        color: #1f2937;
+        font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+        font-size: 12px;
+        line-height: 1.35;
+        box-shadow: 0 1px 8px rgba(15, 23, 42, 0.12);
+    }
+
+    .topbar {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .toolbar {
+        display: flex;
+        gap: 10px;
+    }
+
+    .toolbar button {
+        padding: 7px 14px;
+        border: 1px solid #b7c4d2;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #174a7c;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .quote-header {
+        display: grid;
+        grid-template-columns: 1fr 340px;
+        gap: 34px;
+        align-items: start;
+        margin-bottom: 24px;
+        padding-bottom: 18px;
+        border-bottom: 2px solid #174a7c;
+    }
+
+    .company-block h1 {
+        margin: 0 0 6px 0;
+        color: #174a7c;
+        font-size: 30px;
+        line-height: 1;
+        font-weight: 650;
+        letter-spacing: -0.5px;
+    }
+
+    .company-block div {
+        margin-top: 3px;
+        font-size: 12px;
+        color: #374151;
+    }
+
+    .quote-info {
+        border: 1px solid #c5ced8;
+        background: #fbfdff;
+        padding: 10px 13px;
+    }
+
+    .quote-info-row {
+        display: grid;
+        grid-template-columns: 120px 1fr;
+        gap: 12px;
+        align-items: center;
+        min-height: 25px;
+        padding: 4px 0;
+        border-bottom: 1px solid #e5eaf0;
+    }
+
+    .quote-info-row:last-child {
+        border-bottom: 0;
+    }
+
+    .quote-info-row strong {
+        color: #111827;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .quote-info-row span {
+        color: #111827;
+        font-size: 12px;
+        font-weight: 500;
+        text-align: right;
+    }
+
+    .customer-block {
+        margin-bottom: 18px;
+        padding: 12px 14px;
+        border: 1px solid #c5ced8;
+        background: #ffffff;
+    }
+
+    .customer-block h3 {
+        margin: 0 0 10px 0;
+        padding: 0;
+        color: #174a7c;
+        font-size: 16px;
+        line-height: 1.2;
+        font-weight: 650;
+    }
+
+    .print-customer-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 7px 32px;
+        font-size: 11px;
+        line-height: 1.3;
+    }
+
+    .print-customer-grid strong {
+        color: #0f5132;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .section-title {
+        margin: 0 0 8px 0;
+        padding: 7px 10px;
+        border-left: 4px solid #174a7c;
+        border-top: 1px solid #d2dbe5;
+        border-right: 1px solid #d2dbe5;
+        border-bottom: 1px solid #d2dbe5;
+        background: #f4f8fc;
+        color: #111827;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    table.quote-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0;
+        table-layout: fixed;
+    }
+
+    .quote-table th {
+        background: #174a7c;
+        color: #ffffff;
+        border: 1px solid #174a7c;
+        padding: 6px 6px;
+        font-size: 10px;
+        line-height: 1.15;
+        font-weight: 700;
+        text-align: left;
+    }
+
+    .quote-table td {
+        border: 1px solid #d1d7df;
+        padding: 6px 6px;
+        font-size: 10.5px;
+        line-height: 1.2;
+        color: #111827;
+        vertical-align: top;
+    }
+
+    .quote-table tbody tr:nth-child(even) td {
+        background: #fbfcfe;
+    }
+
+    .quote-table th:nth-child(1),
+    .quote-table td:nth-child(1) {
+        width: 5%;
+    }
+
+    .quote-table th:nth-child(2),
+    .quote-table td:nth-child(2) {
+        width: 24%;
+    }
+
+    .quote-table th:nth-child(3),
+    .quote-table td:nth-child(3) {
+        width: 18%;
+    }
+
+    .quote-table th:nth-child(4),
+    .quote-table td:nth-child(4) {
+        width: 12%;
+    }
+
+    .quote-table th:nth-child(5),
+    .quote-table td:nth-child(5) {
+        width: 6%;
+        text-align: right;
+    }
+
+    .quote-table th:nth-child(6),
+    .quote-table td:nth-child(6) {
+        width: 11%;
+    }
+
+    .quote-table th:nth-child(7),
+    .quote-table td:nth-child(7) {
+        width: 8%;
+        text-align: right;
+    }
+
+    .quote-table th:nth-child(8),
+    .quote-table td:nth-child(8),
+    .quote-table th:nth-child(9),
+    .quote-table td:nth-child(9) {
+        width: 10%;
+        text-align: right;
+    }
+
+    .money {
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .totals-area {
+        width: 285px;
+        margin: 18px 0 18px auto;
+        border: 1px solid #c5ced8;
+        background: #ffffff;
+    }
+
+    .totals-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        min-height: 28px;
+        padding: 7px 11px;
+        border-bottom: 1px solid #e5eaf0;
+        font-size: 11px;
+    }
+
+    .totals-row:last-child {
+        border-bottom: 0;
+        background: #f7fafc;
+    }
+
+    .totals-row strong {
+        font-weight: 700;
+    }
+
+    .grand-total {
+        font-size: 18px;
+        font-weight: 800;
+        color: #174a7c;
+        line-height: 1.1;
+    }
+
+    .notes-box {
+        margin-top: 18px;
+        border: 1px solid #c5ced8;
+        padding: 12px 14px;
+        min-height: 78px;
+        background: #ffffff;
+    }
+
+    .notes-box h3 {
+        margin: 0 0 8px 0;
+        color: #174a7c;
+        font-size: 14px;
+        line-height: 1.2;
+        font-weight: 650;
+    }
+
+    .notes-box div,
+    .notes-box p {
+        font-size: 11px;
+        color: #374151;
+        line-height: 1.35;
+    }
+
+    @@media print {
+        @@page {
+            size: letter portrait;
+            margin: 0.42in;
+        }
+
+        html,
+        body {
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            overflow: visible !important;
+        }
+
+        body * {
+            visibility: hidden !important;
+        }
+
+        .print-shell,
+        .print-shell * {
+            visibility: visible !important;
+        }
+
+        .print-shell {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            background: #ffffff !important;
+            font-size: 11px !important;
+        }
+
+        .topbar,
+        .toolbar,
+        button {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
+        .quote-header {
+            margin-bottom: 18px !important;
+            padding-bottom: 14px !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+        }
+
+        .company-block h1 {
+            font-size: 26px !important;
+        }
+
+        .customer-block,
+        .section-title,
+        .quote-table,
+        .totals-area,
+        .notes-box {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+        }
+
+        .quote-table th {
+            font-size: 9px !important;
+            padding: 5px 5px !important;
+        }
+
+        .quote-table td {
+            font-size: 9.5px !important;
+            padding: 5px 5px !important;
+        }
+
+        .totals-area {
+            margin-top: 16px !important;
+        }
+
+        .notes-box {
+            min-height: 68px !important;
+        }
+    }
+
+    /* ERP_QUOTE_PRINT_BLUE_HEADER_POLISH_FINAL */
+    .company-block h1,
+    .customer-block h3,
+    .notes-box h3,
+    .section-title,
+    .quote-info-row strong {
+        color: #174a7c !important;
+        font-weight: 700 !important;
+    }
+
+    .quote-info-row span,
+    .print-customer-grid,
+    .quote-table td,
+    .totals-row {
+        color: #1f2937 !important;
+    }
+
+    .print-customer-grid strong {
+        color: #174a7c !important;
+        font-weight: 700 !important;
+    }
+
+    .section-title {
+        background: #f3f7fb !important;
+        border-left-color: #174a7c !important;
+        color: #174a7c !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.03em !important;
+    }
+
+    .quote-table th {
+        background: #eaf2fb !important;
+        color: #174a7c !important;
+        border-color: #b9c9dc !important;
+        font-weight: 800 !important;
+    }
+
+    .quote-table td {
+        border-color: #d4dbe4 !important;
+    }
+
+    .totals-row strong {
+        color: #1f2937 !important;
+        font-weight: 700 !important;
+    }
+
+    .grand-total {
+        color: #174a7c !important;
+        font-weight: 800 !important;
+    }
+
+    @@media print {
+        .company-block h1,
+        .customer-block h3,
+        .notes-box h3,
+        .section-title,
+        .quote-info-row strong,
+        .print-customer-grid strong,
+        .quote-table th,
+        .grand-total {
+            color: #174a7c !important;
+        }
+
+        .quote-table th {
+            background: #eaf2fb !important;
+            color: #174a7c !important;
+            font-weight: 800 !important;
+        }
+    }</style>
+
+<div class="print-shell">
+
+    <div class="topbar">
+
+        <div class="toolbar">
+            <button @onclick="GoBack">Back to Quote</button>
+            <button @onclick="PrintPage">Print / Save PDF</button>
+        </div>
+
+    </div>
+
+    <div class="quote-header">
+
+        <div class="company-block">
+            <h1>4Walls</h1>
+
+            <div>ERP Quote System</div>
+            <div>Manufacturing + Print Operations</div>
+            <div>www.4walls.com</div>
+        </div>
+
+        <div class="quote-info">
+
+            <div class="quote-info-row">
+                <strong>Estimate #</strong>
+                <span>@DisplayEstimateNumber()</span>
+            </div>
+
+            <div class="quote-info-row">
+                <strong>Quote Date</strong>
+                <span>@Header.QuoteDate.ToString("MM/dd/yyyy")</span>
+            </div>
+
+            <div class="quote-info-row">
+                <strong>Status</strong>
+                <span>@Header.Status</span>
+            </div>
+
+            <div class="quote-info-row">
+                <strong>Estimator</strong>
+                <span>@Header.Estimator</span>
+            </div>
+
+            <div class="quote-info-row">
+                <strong>Sales Rep</strong>
+                <span>@Header.SalesRep</span>
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="customer-block">
+
+        <h3>Customer / Project Information</h3>
+
+        <div class="print-customer-grid">
+            <div>
+                <strong>Customer:</strong>
+                @Header.CustomerName
+            </div>
+
+            <div>
+                <strong>State:</strong>
+                @Header.State
+            </div>
+
+            <div>
+                <strong>Project:</strong>
+                @Header.ProjectName
+            </div>
+
+            <div>
+                <strong>Estimate #:</strong>
+                @DisplayEstimateNumber()
+            </div>
+        </div>
+
+    </div>
+
+    <div class="section-title">
+        Quote Detail
+    </div>
+
+    <table class="quote-table">
+
+        <thead>
+            <tr>
+                <th>Line</th>
+                <th>Description</th>
+                <th>Product</th>
+                <th>Design</th>
+                <th>Qty</th>
+                <th>Size</th>
+                <th>SqFt</th>
+                <th>Unit Price</th>
+                <th>Extended</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            @foreach (var row in DetailLines)
+            {
+                <tr>
+
+                    <td>@row.LineNo</td>
+
+                    <td>
+                        <div>@row.Description</div>
+
+                        @if (row.PartsFlag && !string.IsNullOrWhiteSpace(row.PartsSummary))
+                        {
+                            <div style="margin-top:4px; color:#374151; font-size:9.5px; line-height:1.35;">
+                                <strong>Parts:</strong> @row.PartsSummary
+                            </div>
+                        }
+                    </td>
+
+                    <td>@row.Product</td>
+
+                    <td>@row.Design</td>
+
+                    <td class="money">
+                        @row.TotalQty.ToString("N0")
+                    </td>
+
+                    <td>
+                        @GetLineSizeDisplay(row)
+                    </td>
+
+                    <td class="money">
+                        @row.SqFt.ToString("N2")
+                    </td>
+
+                    <td class="money">
+                        @row.UnitPrice.ToString("C")
+                    </td>
+
+                    <td class="money">
+                        @row.ExtendedPrice.ToString("C")
+                    </td>
+
+                </tr>
+            }
+
+        </tbody>
+
+    </table>
+
+    <div class="totals-area">
+
+        <div class="totals-row">
+            <span>Subtotal</span>
+            <strong>@Header.Subtotal.ToString("C")</strong>
+        </div>
+
+        <div class="totals-row">
+            <span>Freight</span>
+            <strong>@Header.Freight.ToString("C")</strong>
+        </div>
+
+        <div class="totals-row">
+            <span>Tax</span>
+            <strong>@Header.TaxAmount.ToString("C")</strong>
+        </div>
+
+        <div class="totals-row grand-total">
+            <span>Total</span>
+            <span>@Header.GrandTotal.ToString("C")</span>
+        </div>
+
+    </div>
+
+    <div class="notes-box">
+
+        <h3>Quote Notes</h3>
+
+        <div>
+            @Header.Notes
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+    window.printQuote = () => {
+        window.print();
+    };
+</script>
+
+@code {
+
+    [Parameter]
+    public long QuoteId { get; set; }
+
+    private QuoteHeaderModel Header = new();
+
+    private List<ProductDetailLine> DetailLines = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadQuoteAsync();
+    }
+
+    private SqlConnection GetConnection()
+    {
+        return new SqlConnection(
+            Config.GetConnectionString("ERP"));
+    }
+
+    private async Task LoadQuoteAsync()
+    {
+        using var conn = GetConnection();
+
+        var header =
+            await conn.QueryFirstOrDefaultAsync<QuoteHeaderModel>(
+                "dbo.usp_SpreadsheetQuoteHeader_Get",
+                new { SpreadsheetQuoteId = QuoteId },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+        if (header is not null)
+        {
+            Header = header;
+        }
+
+        var lines =
+            await conn.QueryAsync<ProductDetailLine>(
+                "dbo.usp_SpreadsheetQuoteLines_Get",
+                new { SpreadsheetQuoteId = QuoteId },
+                commandType: System.Data.CommandType.StoredProcedure);
+
+        DetailLines = lines.ToList();
+    }
+
+
+    private static string GetLineSizeDisplay(ProductDetailLine row)
+    {
+        if (row.PartsFlag)
+        {
+            return "Multiple Parts";
+        }
+
+        return $"{row.WidthIn:N0} x {row.HeightIn:N0}";
+    }
+
+    private string DisplayEstimateNumber()
+    {
+        if (!string.IsNullOrWhiteSpace(Header.EstimateNumber))
+            return Header.EstimateNumber;
+
+        if (!string.IsNullOrWhiteSpace(Header.QuoteNumber))
+            return Header.QuoteNumber;
+
+        return $"SQ-{Header.SpreadsheetQuoteId:000000}";
+    }
+    private void GoBack()
+    {
+        Nav.NavigateTo(
+            $"/quotes/spreadsheet-workspace/{QuoteId}");
+    }
+
+    private async Task PrintPage()
+    {
+        await JS.InvokeVoidAsync("printQuote");
+    }
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = default!;
+
+    private sealed class QuoteHeaderModel
+    {
+        public long SpreadsheetQuoteId { get; set; }
+
+        public string QuoteNumber { get; set; } = "";
+
+        public string EstimateNumber { get; set; } = "";
+
+        public string CustomerName { get; set; } = "";
+
+        public string ProjectName { get; set; } = "";
+
+        public DateTime QuoteDate { get; set; }
+
+        public string State { get; set; } = "";
+
+        public string Estimator { get; set; } = "";
+
+        public string SalesRep { get; set; } = "";
+
+        public decimal Freight { get; set; }
+
+        public decimal TaxPercent { get; set; }
+
+        public decimal Subtotal { get; set; }
+
+        public decimal TaxAmount { get; set; }
+
+        public decimal GrandTotal { get; set; }
+
+        public string Notes { get; set; } = "";
+
+        public string Status { get; set; } = "";
+    }
+
+    private sealed class ProductDetailLine
+    {
+        public int LineNo { get; set; }
+
+        public string Description { get; set; } = "";
+
+        public string Product { get; set; } = "";
+
+        public string Design { get; set; } = "";
+
+        public decimal TotalQty { get; set; }
+
+        public decimal WidthIn { get; set; }
+
+        public decimal HeightIn { get; set; }
+
+        public decimal SqFt { get; set; }
+
+        public decimal UnitPrice { get; set; }
+
+        public decimal ExtendedPrice { get; set; }
+
+        public bool PartsFlag { get; set; }
+
+        public string? PartsSummary { get; set; }
+    }
+}

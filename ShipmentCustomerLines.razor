@@ -1,0 +1,337 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+<style>
+    .shipment-customer-lines-panel {
+        margin-top: 16px;
+        margin-bottom: 18px;
+    }
+
+    .shipment-customer-lines-title {
+        margin-bottom: 8px;
+    }
+
+    .shipment-customer-lines-grid {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .shipment-customer-lines-grid th {
+        background: #0b5d2a;
+        color: #ffffff;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .shipment-customer-lines-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .shipment-customer-lines-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .shipment-customer-line-primary {
+        font-weight: 800;
+    }
+
+    .shipment-customer-line-sub {
+        color: #555;
+        font-size: 12px;
+        margin-top: 2px;
+    }
+
+    .shipment-customer-status {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 4px;
+        background: #d1e7dd;
+        color: #0f5132;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .shipment-customer-muted {
+        color: #666;
+    }
+
+    .shipment-customer-error {
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+</style>
+
+<div class="shipment-customer-lines-panel">
+    <h3 class="shipment-customer-lines-title">Shipment Lines</h3>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="shipment-customer-error">@ErrorMessage</div>
+    }
+    else if (Loading)
+    {
+        <p>Loading shipment lines...</p>
+    }
+    else if (Rows.Count == 0)
+    {
+        <p class="shipment-customer-muted">No shipment lines were found.</p>
+    }
+    else
+    {
+        <table class="shipment-customer-lines-grid">
+            <thead>
+                <tr>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("LINE")'>Line @SortIndicator("LINE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("DESIGN_SKU")'>Design / SKU @SortIndicator("DESIGN_SKU")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("DESIGN_NAME")'>Design Name @SortIndicator("DESIGN_NAME")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("PRODUCT")'>Product @SortIndicator("PRODUCT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("SUBSTRATE")'>Substrate @SortIndicator("SUBSTRATE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("SIZE")'>Size / SqFt @SortIndicator("SIZE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("ORDERED")'>Ordered @SortIndicator("ORDERED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("SHIPPED")'>Shipped @SortIndicator("SHIPPED")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("STATUS")'>Status @SortIndicator("STATUS")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("NOTES")'>Notes @SortIndicator("NOTES")</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in SortedRows)
+                {
+                    <tr>
+                        <td>@row.DisplayLineNo</td>
+
+                        <td>
+                            <div class="shipment-customer-line-primary">@row.DesignCode</div>
+                            @if (!string.IsNullOrWhiteSpace(row.InventoryItemCode))
+                            {
+                                <div class="shipment-customer-line-sub">
+                                    Inventory: @row.InventoryItemCode
+                                </div>
+                            }
+                        </td>
+
+                        <td>@row.DesignName</td>
+
+                        <td>
+                            <div class="shipment-customer-line-primary">@row.ProductType</div>
+                            @if (!string.IsNullOrWhiteSpace(row.FinishedProduct))
+                            {
+                                <div class="shipment-customer-line-sub">@row.FinishedProduct</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(row.Brand))
+                            {
+                                <div class="shipment-customer-line-sub">Brand: @row.Brand</div>
+                            }
+                        </td>
+
+                        <td>@row.Substrate</td>
+
+                        <td>
+                            @FormatSize(row)
+                        </td>
+
+                        <td>@FormatQty(row.QtyOrdered)</td>
+                        <td>@FormatQty(row.QtyShipped)</td>
+
+                        <td>
+                            <span class="shipment-customer-status">@row.ShipmentStatus</span>
+                        </td>
+
+                        <td>@row.Notes</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long ShipmentId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private List<ShipmentCustomerLineRow> Rows = new();
+
+    private string CurrentSort = "LINE";
+    private bool SortAscending = true;
+
+
+    private IEnumerable<ShipmentCustomerLineRow> SortedRows
+    {
+        get
+        {
+            IEnumerable<ShipmentCustomerLineRow> query = Rows;
+
+            query = CurrentSort switch
+            {
+                "LINE" => SortAscending ? query.OrderBy(x => x.DisplayLineNo) : query.OrderByDescending(x => x.DisplayLineNo),
+                "DESIGN_SKU" => SortAscending ? query.OrderBy(x => x.DesignCode).ThenBy(x => x.InventoryItemCode) : query.OrderByDescending(x => x.DesignCode).ThenByDescending(x => x.InventoryItemCode),
+                "DESIGN_NAME" => SortAscending ? query.OrderBy(x => x.DesignName) : query.OrderByDescending(x => x.DesignName),
+                "PRODUCT" => SortAscending ? query.OrderBy(x => x.ProductType).ThenBy(x => x.FinishedProduct) : query.OrderByDescending(x => x.ProductType).ThenByDescending(x => x.FinishedProduct),
+                "SUBSTRATE" => SortAscending ? query.OrderBy(x => x.Substrate) : query.OrderByDescending(x => x.Substrate),
+                "SIZE" => SortAscending ? query.OrderBy(x => x.WidthIn).ThenBy(x => x.HeightIn).ThenBy(x => x.SqFt) : query.OrderByDescending(x => x.WidthIn).ThenByDescending(x => x.HeightIn).ThenByDescending(x => x.SqFt),
+                "ORDERED" => SortAscending ? query.OrderBy(x => x.QtyOrdered) : query.OrderByDescending(x => x.QtyOrdered),
+                "SHIPPED" => SortAscending ? query.OrderBy(x => x.QtyShipped) : query.OrderByDescending(x => x.QtyShipped),
+                "STATUS" => SortAscending ? query.OrderBy(x => x.ShipmentStatus) : query.OrderByDescending(x => x.ShipmentStatus),
+                "NOTES" => SortAscending ? query.OrderBy(x => x.Notes) : query.OrderByDescending(x => x.Notes),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortRows(string column)
+    {
+        if (string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            SortAscending = !SortAscending;
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Rows = new();
+
+        try
+        {
+            if (ShipmentId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            Rows =
+                (await conn.QueryAsync<ShipmentCustomerLineRow>(
+                    "dbo.usp_ShipmentCustomerLines_Get",
+                    new { ShipmentId },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Rows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string FormatQty(decimal? value)
+    {
+        return value.HasValue
+            ? value.Value.ToString("N2")
+            : "";
+    }
+
+    private static string FormatSize(ShipmentCustomerLineRow row)
+    {
+        var hasWidth = row.WidthIn.HasValue;
+        var hasHeight = row.HeightIn.HasValue;
+        var hasSqFt = row.SqFt.HasValue;
+
+        if (hasWidth && hasHeight && hasSqFt)
+        {
+            return $"{row.WidthIn!.Value:N2} in x {row.HeightIn!.Value:N2} in / {row.SqFt!.Value:N2} sq ft";
+        }
+
+        if (hasWidth && hasHeight)
+        {
+            return $"{row.WidthIn!.Value:N2} in x {row.HeightIn!.Value:N2} in";
+        }
+
+        if (hasSqFt)
+        {
+            return $"{row.SqFt!.Value:N2} sq ft";
+        }
+
+        return "";
+    }
+
+    private sealed class ShipmentCustomerLineRow
+    {
+        public long ShipmentLineId { get; set; }
+        public long ShipmentId { get; set; }
+        public int DisplayLineNo { get; set; }
+        public long? SalesOrderLineId { get; set; }
+        public long? ProductionOrderLineId { get; set; }
+        public long? QuoteLineId { get; set; }
+        public long? SpreadsheetQuoteLineId { get; set; }
+        public string? DesignCode { get; set; }
+        public string? DesignName { get; set; }
+        public string? FinishedProduct { get; set; }
+        public string? ProductType { get; set; }
+        public string? Substrate { get; set; }
+        public string? Brand { get; set; }
+        public decimal? WidthIn { get; set; }
+        public decimal? HeightIn { get; set; }
+        public decimal? SqFt { get; set; }
+        public decimal? QtyOrdered { get; set; }
+        public decimal? QtyShipped { get; set; }
+        public string? ShipmentStatus { get; set; }
+        public string? Notes { get; set; }
+        public string? InventoryItemCode { get; set; }
+        public long? InventoryItemId { get; set; }
+    }
+}

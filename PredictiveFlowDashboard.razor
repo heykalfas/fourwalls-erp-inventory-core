@@ -1,0 +1,419 @@
+@page "/production/predictive-flow"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Predictive Flow Dashboard</PageTitle>
+
+<style>
+    .pf-shell {
+        padding: 22px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .pf-header {
+        background: linear-gradient(135deg,#111827,#1d4ed8);
+        color: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+
+    .summary-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+        gap:16px;
+        margin-bottom:22px;
+    }
+
+    .summary-card {
+        background:white;
+        border-radius:14px;
+        padding:18px;
+        box-shadow:0 2px 8px rgba(0,0,0,.08);
+        border-left:7px solid #0d6efd;
+    }
+
+    .summary-label {
+        color:#666;
+        font-size:13px;
+        margin-bottom:8px;
+    }
+
+    .summary-value {
+        font-size:34px;
+        font-weight:800;
+    }
+
+    .flow-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(440px,1fr));
+        gap:18px;
+    }
+
+    .flow-card {
+        background:white;
+        border-radius:16px;
+        padding:20px;
+        box-shadow:0 3px 10px rgba(0,0,0,.08);
+        border-top:8px solid #198754;
+    }
+
+    .flow-watch {
+        border-top-color:#fd7e14;
+        background:#fff8f0;
+    }
+
+    .flow-critical {
+        border-top-color:#dc3545;
+        background:#fff5f5;
+        animation:pulse 2s infinite;
+    }
+
+    @@keyframes pulse {
+        0% { transform:scale(1); }
+        50% { transform:scale(1.01); }
+        100% { transform:scale(1); }
+    }
+
+    .dept-title {
+        font-size:30px;
+        font-weight:800;
+    }
+
+    .dept-sub {
+        color:#666;
+        margin-top:4px;
+    }
+
+    .metric-grid {
+        display:grid;
+        grid-template-columns:repeat(2,1fr);
+        gap:12px;
+        margin-top:18px;
+    }
+
+    .metric-box {
+        background:#eef2f7;
+        border-radius:12px;
+        padding:12px;
+    }
+
+    .metric-label {
+        font-size:12px;
+        color:#666;
+    }
+
+    .metric-value {
+        font-size:24px;
+        font-weight:800;
+        margin-top:4px;
+    }
+
+    .risk-bar-wrap {
+        margin-top:18px;
+        background:#dee2e6;
+        border-radius:999px;
+        overflow:hidden;
+        height:28px;
+    }
+
+    .risk-bar {
+        height:28px;
+        color:white;
+        font-weight:800;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+    }
+
+    .risk-normal-bar { background:#198754; }
+    .risk-watch-bar { background:#fd7e14; }
+    .risk-critical-bar { background:#dc3545; }
+
+    .action-box {
+        margin-top:18px;
+        border-radius:12px;
+        padding:14px;
+        font-size:18px;
+        font-weight:800;
+        text-align:center;
+    }
+
+    .action-normal {
+        background:#d1e7dd;
+        color:#0f5132;
+    }
+
+    .action-watch {
+        background:#fff3cd;
+        color:#664d03;
+    }
+
+    .action-critical {
+        background:#f8d7da;
+        color:#842029;
+    }
+</style>
+
+<div class="pf-shell">
+
+    <div class="pf-header">
+        <div style="font-size:14px; opacity:.85;">
+            APS Predictive Flow Layer
+        </div>
+
+        <div style="font-size:40px; font-weight:800;">
+            🔮 Predictive Production Flow
+        </div>
+
+        <div style="margin-top:8px;">
+            Forecasted WIP buildup, future constraints, capacity pressure, and recommended production actions.
+        </div>
+
+        <div style="margin-top:12px; font-size:13px; opacity:.8;">
+            Last Refresh:
+            @LastRefresh.ToString("MM/dd/yyyy")
+            |
+            Auto Refresh:
+            Every @RefreshSeconds seconds
+        </div>
+    </div>
+
+    <div style="margin-bottom:18px;">
+        <button @onclick="LoadAsync">Refresh Now</button>
+    </div>
+
+    <div class="summary-grid">
+
+        <div class="summary-card">
+            <div class="summary-label">Departments Monitored</div>
+            <div class="summary-value">@Rows.Count</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#dc3545;">
+            <div class="summary-label">Imminent Constraints</div>
+            <div class="summary-value">@Rows.Count(x => x.PredictedFlowStatus == "IMMINENT_CONSTRAINT")</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#fd7e14;">
+            <div class="summary-label">Watch Areas</div>
+            <div class="summary-value">@Rows.Count(x => x.PredictedFlowStatus == "WATCH")</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#198754;">
+            <div class="summary-label">Stable Areas</div>
+            <div class="summary-value">@Rows.Count(x => x.PredictedFlowStatus == "STABLE")</div>
+        </div>
+
+    </div>
+
+    <div class="flow-grid">
+
+        @foreach (var row in Rows.OrderByDescending(x => x.PredictedRiskScore).ThenByDescending(x => x.ProjectedDaysOfWork))
+        {
+            <div class="@GetCardClass(row)">
+
+                <div class="dept-title">@row.DepartmentName</div>
+                <div class="dept-sub">@row.DepartmentCode</div>
+
+                <div class="metric-grid">
+
+                    <div class="metric-box">
+                        <div class="metric-label">Predicted Status</div>
+                        <div class="metric-value">@row.PredictedFlowStatus</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Risk Score</div>
+                        <div class="metric-value">@row.PredictedRiskScore</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Projected Days Work</div>
+                        <div class="metric-value">@row.ProjectedDaysOfWork.ToString("N2")</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Capacity Load</div>
+                        <div class="metric-value">@row.CapacityLoadPercent.ToString("N0")%</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Open Steps</div>
+                        <div class="metric-value">@row.TotalOpenSteps</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Queued</div>
+                        <div class="metric-value">@row.QueuedSteps</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Running</div>
+                        <div class="metric-value">@row.RunningSteps</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Active Operators</div>
+                        <div class="metric-value">@row.ActiveOperators</div>
+                    </div>
+
+                </div>
+
+                <div class="risk-bar-wrap">
+                    <div class="risk-bar @GetRiskBarClass(row)"
+                         style="width:@ClampPercent(row.PredictedRiskScore)%">
+                        @row.PredictedRiskScore
+                    </div>
+                </div>
+
+                <div class="@GetActionBoxClass(row)">
+                    @row.RecommendedAction
+                </div>
+
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+    private List<PredictiveFlowRow> Rows = new();
+
+    private DateTime LastRefresh = DateTime.Now;
+    private int RefreshSeconds = 15;
+
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn =
+            new SqlConnection(Config.GetConnectionString("ERP"));
+
+        var sql = @"
+SELECT *
+FROM dbo.vw_ProductionPredictiveFlow
+ORDER BY
+    PredictedRiskScore DESC,
+    ProjectedDaysOfWork DESC
+";
+
+        var rows =
+            await conn.QueryAsync<PredictiveFlowRow>(sql);
+
+        Rows = rows.ToList();
+
+        LastRefresh = DateTime.Now;
+    }
+
+    private string GetCardClass(PredictiveFlowRow row)
+    {
+        if (row.PredictedFlowStatus == "IMMINENT_CONSTRAINT")
+            return "flow-card flow-critical";
+
+        if (row.PredictedFlowStatus == "WATCH")
+            return "flow-card flow-watch";
+
+        return "flow-card";
+    }
+
+    private string GetRiskBarClass(PredictiveFlowRow row)
+    {
+        if (row.PredictedFlowStatus == "IMMINENT_CONSTRAINT")
+            return "risk-critical-bar";
+
+        if (row.PredictedFlowStatus == "WATCH")
+            return "risk-watch-bar";
+
+        return "risk-normal-bar";
+    }
+
+    private string GetActionBoxClass(PredictiveFlowRow row)
+    {
+        if (row.PredictedFlowStatus == "IMMINENT_CONSTRAINT")
+            return "action-box action-critical";
+
+        if (row.PredictedFlowStatus == "WATCH")
+            return "action-box action-watch";
+
+        return "action-box action-normal";
+    }
+
+    private int ClampPercent(int value)
+    {
+        if (value < 0)
+            return 0;
+
+        if (value > 100)
+            return 100;
+
+        return value;
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class PredictiveFlowRow
+    {
+        public string DepartmentCode { get; set; } = "";
+        public string DepartmentName { get; set; } = "";
+
+        public int TotalOpenSteps { get; set; }
+        public int QueuedSteps { get; set; }
+        public int RunningSteps { get; set; }
+        public int HoldSteps { get; set; }
+
+        public decimal AvgAgeMinutes { get; set; }
+        public int MaxAgeMinutes { get; set; }
+
+        public int ActiveOperators { get; set; }
+
+        public decimal CapacityLoadPercent { get; set; }
+
+        public bool IsOverCapacity { get; set; }
+
+        public decimal BottleneckScore { get; set; }
+
+        public string BottleneckRisk { get; set; } = "";
+
+        public decimal DailyCapacityMinutes { get; set; }
+
+        public decimal ProjectedDaysOfWork { get; set; }
+
+        public string PredictedFlowStatus { get; set; } = "";
+
+        public int PredictedRiskScore { get; set; }
+
+        public string RecommendedAction { get; set; } = "";
+    }
+}

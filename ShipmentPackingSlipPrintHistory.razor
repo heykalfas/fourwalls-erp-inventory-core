@@ -1,0 +1,257 @@
+﻿@using Dapper
+@using Microsoft.Data.SqlClient
+@inject IConfiguration Config
+
+<style>
+    .packing-slip-print-history-panel {
+        border: 1px solid #cfd8dc;
+        border-radius: 10px;
+        background: #ffffff;
+        padding: 14px;
+        margin-top: 14px;
+    }
+
+    .packing-slip-print-history-panel h3 {
+        margin: 0 0 12px 0;
+        font-size: 24px;
+        font-weight: 800;
+    }
+
+    .packing-slip-print-history-grid {
+        width: 100%;
+        border-collapse: collapse;
+        background: #ffffff;
+    }
+
+    .packing-slip-print-history-grid th {
+        background: #0f5f2b;
+        color: #ffffff;
+        text-align: left;
+        padding: 10px 12px;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .packing-slip-print-history-grid td {
+        border: 1px solid #d9dee3;
+        padding: 10px 12px;
+        vertical-align: top;
+    }
+
+    .packing-slip-print-history-grid tbody tr:nth-child(even) {
+        background: #f7faf8;
+    }
+
+    .packing-slip-print-history-muted {
+        color: #666;
+        margin: 0;
+    }
+
+    .packing-slip-print-history-error {
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+</style>
+
+<div class="packing-slip-print-history-panel">
+    <h3>Packing Slip Print History</h3>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="packing-slip-print-history-error">@ErrorMessage</div>
+    }
+    else if (Loading)
+    {
+        <p>Loading packing slip print history...</p>
+    }
+    else if (Rows.Count == 0)
+    {
+        <p class="packing-slip-print-history-muted">No packing slip prints have been recorded yet.</p>
+    }
+    else
+    {
+        <table class="packing-slip-print-history-grid">
+            <thead>
+                <tr>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("PRINTED_AT")'>Printed At @SortIndicator("PRINTED_AT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("PRINTED_BY")'>Printed By @SortIndicator("PRINTED_BY")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("STATUS")'>Status @SortIndicator("STATUS")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("LINES")'>Lines @SortIndicator("LINES")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("QTY")'>Qty Shipped @SortIndicator("QTY")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("CARRIER")'>Carrier @SortIndicator("CARRIER")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("TRACKING")'>Tracking @SortIndicator("TRACKING")</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in SortedRows)
+                {
+                    <tr>
+                        <td>@row.PrintedAt.ToString("MM/dd/yyyy")</td>
+                        <td>@DisplayValue(row.PrintedBy)</td>
+                        <td>@DisplayValue(row.ShipmentStatus)</td>
+                        <td>@row.LineCount</td>
+                        <td>@FormatQty(row.TotalQtyShipped)</td>
+                        <td>@DisplayValue(row.Carrier)</td>
+                        <td>@DisplayValue(row.TrackingNumber)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long ShipmentId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private List<PackingSlipPrintAuditRow> Rows = new();
+
+    private string CurrentSort = "PRINTED_AT";
+    private bool SortAscending = false;
+
+    private IEnumerable<PackingSlipPrintAuditRow> SortedRows
+    {
+        get
+        {
+            IEnumerable<PackingSlipPrintAuditRow> query = Rows;
+
+            query = CurrentSort switch
+            {
+                "PRINTED_AT" => SortAscending ? query.OrderBy(x => x.PrintedAt) : query.OrderByDescending(x => x.PrintedAt),
+                "PRINTED_BY" => SortAscending ? query.OrderBy(x => x.PrintedBy) : query.OrderByDescending(x => x.PrintedBy),
+                "STATUS" => SortAscending ? query.OrderBy(x => x.ShipmentStatus) : query.OrderByDescending(x => x.ShipmentStatus),
+                "LINES" => SortAscending ? query.OrderBy(x => x.LineCount) : query.OrderByDescending(x => x.LineCount),
+                "QTY" => SortAscending ? query.OrderBy(x => x.TotalQtyShipped) : query.OrderByDescending(x => x.TotalQtyShipped),
+                "CARRIER" => SortAscending ? query.OrderBy(x => x.Carrier) : query.OrderByDescending(x => x.Carrier),
+                "TRACKING" => SortAscending ? query.OrderBy(x => x.TrackingNumber) : query.OrderByDescending(x => x.TrackingNumber),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private void SortRows(string column)
+    {
+        if (string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+        {
+            return "";
+        }
+
+        return SortAscending ? "^" : "v";
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Rows = new();
+
+        try
+        {
+            if (ShipmentId <= 0)
+            {
+                return;
+            }
+
+            using var conn = GetConnection();
+
+            Rows =
+                (await conn.QueryAsync<PackingSlipPrintAuditRow>(
+                    "dbo.usp_ShipmentPackingSlipPrintAudit_GetForShipment",
+                    new { ShipmentId },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Rows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+        }
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string FormatQty(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N2") : "";
+    }
+
+    private static string DisplayValue(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "" : value;
+    }
+
+    private sealed class PackingSlipPrintAuditRow
+    {
+        public long ShipmentPackingSlipPrintAuditId { get; set; }
+        public long ShipmentId { get; set; }
+        public DateTime PrintedAt { get; set; }
+        public string? PrintedBy { get; set; }
+        public string? ShipmentStatus { get; set; }
+        public int LineCount { get; set; }
+        public decimal? TotalQtyShipped { get; set; }
+        public string? Carrier { get; set; }
+        public string? TrackingNumber { get; set; }
+    }
+}

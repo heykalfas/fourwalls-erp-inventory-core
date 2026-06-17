@@ -1,0 +1,726 @@
+@page "/production-schedule"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+@using System.Data
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Production Schedule</PageTitle>
+
+<style>
+    .prod-schedule-shell {
+        padding: 14px;
+        background: #eef3f8;
+        min-height: calc(100vh - 40px);
+    }
+
+    .prod-schedule-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        margin-bottom: 12px;
+    }
+
+    .prod-schedule-title {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 800;
+        color: #102a43;
+    }
+
+    .prod-schedule-subtitle {
+        margin-top: 4px;
+        color: #52616b;
+        font-size: 13px;
+    }
+
+    .prod-schedule-toolbar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+        padding: 10px;
+        border: 1px solid #cbd7e3;
+        border-radius: 10px;
+        background: #ffffff;
+    }
+
+    .prod-schedule-input,
+    .prod-schedule-select {
+        border: 1px solid #a9bccb;
+        border-radius: 999px;
+        padding: 7px 12px;
+        background: #ffffff;
+        min-height: 34px;
+    }
+
+    .prod-schedule-input {
+        width: 340px;
+    }
+
+    .prod-schedule-button {
+        border: 1px solid #9fb5c5;
+        border-radius: 999px;
+        padding: 7px 14px;
+        background: #ffffff;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .prod-schedule-button:hover {
+        background: #eaf4fb;
+    }
+
+    .prod-schedule-summary {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+
+    .prod-schedule-card {
+        min-width: 130px;
+        background: #ffffff;
+        border: 1px solid #d3dde7;
+        border-radius: 10px;
+        padding: 10px 12px;
+    }
+
+    .prod-schedule-card-label {
+        font-size: 11px;
+        color: #5f6f7a;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+    }
+
+    .prod-schedule-card-value {
+        font-size: 22px;
+        font-weight: 900;
+        color: #102a43;
+        margin-top: 3px;
+    }
+
+    .prod-schedule-grid-wrap {
+        overflow: auto;
+        border: 1px solid #bdcbd8;
+        border-radius: 8px;
+        background: #ffffff;
+        max-height: calc(100vh - 255px);
+    }
+
+    .prod-schedule-grid {
+        border-collapse: separate;
+        border-spacing: 0;
+        min-width: 3200px;
+        width: max-content;
+        font-size: 12px;
+    }
+
+    .prod-schedule-grid th {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: #bfe6d0;
+        color: #102a43;
+        border-right: 1px solid #9fb6a7;
+        border-bottom: 2px solid #546a59;
+        padding: 7px 8px;
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+        font-weight: 900;
+    }
+
+    .prod-schedule-grid td {
+        border-right: 1px solid #d7e0e8;
+        border-bottom: 1px solid #d7e0e8;
+        padding: 6px 8px;
+        vertical-align: top;
+        background: #ffffff;
+        min-height: 28px;
+    }
+
+    .prod-schedule-grid tbody tr:nth-child(even) td {
+        background: #f8fbfd;
+    }
+
+    .prod-schedule-grid tbody tr:hover td {
+        background: #fff8d8;
+    }
+
+    .sticky-col-1 {
+        position: sticky;
+        left: 0;
+        z-index: 4;
+        min-width: 105px;
+        background: #ffffff !important;
+        font-weight: 800;
+    }
+
+    .prod-schedule-grid th.sticky-col-1 {
+        z-index: 6;
+        background: #f7e08b !important;
+    }
+
+    .sticky-col-2 {
+        position: sticky;
+        left: 105px;
+        z-index: 4;
+        min-width: 90px;
+        background: #ffffff !important;
+    }
+
+    .prod-schedule-grid th.sticky-col-2 {
+        z-index: 6;
+        background: #f7e08b !important;
+    }
+
+    .rush-cell {
+        background: #fff200 !important;
+        color: #000;
+        font-weight: 900;
+        text-align: center;
+    }
+
+    .status-pill {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    .status-complete,
+    .status-shipped {
+        background: #d1e7dd;
+        color: #0f5132;
+    }
+
+    .status-in-progress,
+    .status-ready-to-ship {
+        background: #fff3cd;
+        color: #664d03;
+    }
+
+    .status-queued,
+    .status-open {
+        background: #e2e3e5;
+        color: #41464b;
+    }
+
+    .status-cancelled,
+    .status-blocked {
+        background: #f8d7da;
+        color: #842029;
+    }
+
+    .status-default {
+        background: #e7f1ff;
+        color: #084298;
+    }
+
+    .notes-cell {
+        background: #f2f2f2 !important;
+        min-width: 220px;
+        max-width: 280px;
+        white-space: normal;
+    }
+
+    .shipping-cell {
+        background: #fff200 !important;
+        min-width: 140px;
+    }
+
+    .creative-cell {
+        background: #f9cb9c !important;
+        min-width: 180px;
+        white-space: normal;
+    }
+
+    .small-muted {
+        color: #667085;
+        font-size: 11px;
+        margin-top: 2px;
+    }
+
+    .open-link {
+        border: 1px solid #9fb5c5;
+        border-radius: 999px;
+        padding: 3px 8px;
+        background: #ffffff;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+</style>
+
+<div class="prod-schedule-shell">
+    <div class="prod-schedule-header">
+        <div>
+            <h2 class="prod-schedule-title">Production Schedule</h2>
+            <div class="prod-schedule-subtitle">
+                Spreadsheet-style read-only board. Inline editing comes next after the layout/data is confirmed.
+            </div>
+        </div>
+
+        <div class="small-muted">
+            Last refresh: @LastRefresh.ToString("MM/dd/yyyy h:mm tt")
+        </div>
+    </div>
+
+    <div class="prod-schedule-toolbar">
+        <input class="prod-schedule-input"
+               placeholder="Search PO, SO, quote, customer, project, product, tracking..."
+               @bind="SearchText"
+               @bind:event="oninput"
+               @onkeydown="HandleSearchKeyDown" />
+
+        <select class="prod-schedule-select" @bind="StatusFilter">
+            <option value="ALL">ALL STATUS</option>
+            <option value="QUEUED">QUEUED</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="COMPLETE">COMPLETE</option>
+            <option value="READY TO SHIP">READY TO SHIP</option>
+            <option value="SHIPPED">SHIPPED</option>
+            <option value="CANCELLED">CANCELLED</option>
+        </select>
+
+        <button class="prod-schedule-button" @onclick="LoadAsync">Search</button>
+
+        @if (!string.IsNullOrWhiteSpace(SearchText) || StatusFilter != "ALL")
+        {
+            <button class="prod-schedule-button" @onclick="ClearAsync">Clear</button>
+        }
+
+        <button class="prod-schedule-button" @onclick="LoadAsync">Refresh</button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div style="background:#f8d7da; color:#842029; border:1px solid #f5c2c7; border-radius:8px; padding:10px; margin-bottom:12px;">
+            @ErrorMessage
+        </div>
+    }
+
+    <div class="prod-schedule-summary">
+        <div class="prod-schedule-card">
+            <div class="prod-schedule-card-label">Rows</div>
+            <div class="prod-schedule-card-value">@Rows.Count</div>
+        </div>
+
+        <div class="prod-schedule-card">
+            <div class="prod-schedule-card-label">Rush</div>
+            <div class="prod-schedule-card-value">@Rows.Count(x => x.RushFlag)</div>
+        </div>
+
+        <div class="prod-schedule-card">
+            <div class="prod-schedule-card-label">In Progress</div>
+            <div class="prod-schedule-card-value">@Rows.Count(x => x.ProductionStatus == "IN_PROGRESS" || x.LineStatus == "IN_PROGRESS")</div>
+        </div>
+
+        <div class="prod-schedule-card">
+            <div class="prod-schedule-card-label">Complete</div>
+            <div class="prod-schedule-card-value">@Rows.Count(x => x.ProductionStatus == "COMPLETE" || x.LineStatus == "COMPLETE")</div>
+        </div>
+
+        <div class="prod-schedule-card">
+            <div class="prod-schedule-card-label">Ready Ship</div>
+            <div class="prod-schedule-card-value">@Rows.Count(x => x.ShipmentStatus == "READY TO SHIP")</div>
+        </div>
+
+        <div class="prod-schedule-card">
+            <div class="prod-schedule-card-label">SqFt</div>
+            <div class="prod-schedule-card-value">@Rows.Sum(x => x.SqFt ?? 0).ToString("N0")</div>
+        </div>
+    </div>
+
+    @if (Loading)
+    {
+        <p>Loading production schedule...</p>
+    }
+    else
+    {
+        <div class="prod-schedule-grid-wrap">
+            <table class="prod-schedule-grid">
+                <thead>
+                    <tr>
+                        <th class="sticky-col-1" @onclick='() => SortBy("PO")'>PO @SortIcon("PO")</th>
+                        <th class="sticky-col-2" @onclick='() => SortBy("STATUS")'>Status @SortIcon("STATUS")</th>
+                        <th @onclick='() => SortBy("RUSH")'>Rush @SortIcon("RUSH")</th>
+                        <th @onclick='() => SortBy("ORDERDATE")'>Date Ordered @SortIcon("ORDERDATE")</th>
+                        <th @onclick='() => SortBy("DUEDATE")'>Due / Promise @SortIcon("DUEDATE")</th>
+                        <th @onclick='() => SortBy("DIST")'>Dist @SortIcon("DIST")</th>
+                        <th @onclick='() => SortBy("CUSTOMERPO")'>Customer PO # @SortIcon("CUSTOMERPO")</th>
+                        <th @onclick='() => SortBy("EST")'>Est # @SortIcon("EST")</th>
+                        <th @onclick='() => SortBy("JOB")'>Job Name @SortIcon("JOB")</th>
+                        <th @onclick='() => SortBy("TYPE")'>Type @SortIcon("TYPE")</th>
+                        <th @onclick='() => SortBy("SF")'>SF @SortIcon("SF")</th>
+                        <th @onclick='() => SortBy("QTY")'>Qty @SortIcon("QTY")</th>
+                        <th @onclick='() => SortBy("LAM")'>LAM</th>
+                        <th @onclick='() => SortBy("INK")'>Ink</th>
+                        <th @onclick='() => SortBy("SUB")'>Substrate</th>
+                        <th>Creative Notes</th>
+                        <th @onclick='() => SortBy("LEAD")'>Creative Lead</th>
+                        <th @onclick='() => SortBy("PREPRESS")'>Prepress Date</th>
+                        <th @onclick='() => SortBy("PRINTER")'>Printer</th>
+                        <th @onclick='() => SortBy("PRINTDATE")'>Print Date</th>
+                        <th @onclick='() => SortBy("PRINTSTATUS")'>Print Status</th>
+                        <th @onclick='() => SortBy("FINISHSTATUS")'>Finish Status</th>
+                        <th @onclick='() => SortBy("PACKSTATUS")'>Pack Status</th>
+                        <th @onclick='() => SortBy("SHIPSTATUS")'>Ship Status</th>
+                        <th>Production Notes</th>
+                        <th>Shipping Notes</th>
+                        <th @onclick='() => SortBy("SHIPMETHOD")'>Ship Method</th>
+                        <th @onclick='() => SortBy("TRACKING")'>Tracking #</th>
+                        <th @onclick='() => SortBy("SHIPDATE")'>Ship Date</th>
+                        <th>Invoice #</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var row in SortedRows)
+                    {
+                        <tr>
+                            <td class="sticky-col-1">
+                                <strong>@Display(row.ProductionOrderNumber)</strong>
+                                <div class="small-muted">Line @row.LineNo</div>
+                            </td>
+
+                            <td class="sticky-col-2">
+                                <span class="@StatusClass(row.LineStatus ?? row.ProductionStatus)">
+                                    @Display(row.LineStatus ?? row.ProductionStatus)
+                                </span>
+                            </td>
+
+                            <td class="@(row.RushFlag ? "rush-cell" : "")">@(row.RushFlag ? "YES" : "")</td>
+                            <td>@FormatDate(row.QuoteDate ?? row.ProductionOrderDate)</td>
+                            <td>
+                                @FormatDate(row.PromiseDate ?? row.SalesOrderRequestedShipDate ?? row.ProductionRequestedShipDate ?? row.PromisedShipDate ?? row.ProductionDueDate)
+                                <div class="small-muted">@Display(row.PromiseStatus ?? row.PromiseRisk)</div>
+                            </td>
+                            <td>@Display(row.CustomerName)</td>
+                            <td>@Display(row.CustomerPONumber)</td>
+                            <td>@Display(row.EstimateNumber ?? row.QuoteNumber)</td>
+                            <td>
+                                <strong>@Display(row.ProjectName)</strong>
+                                <div class="small-muted">@Display(row.ProductName)</div>
+                            </td>
+                            <td>@Display(row.ProductType ?? row.QuoteDepartment)</td>
+                            <td>@FormatQty(row.SqFt)</td>
+                            <td>@FormatQty(row.Quantity)</td>
+                            <td>@Display(row.Coating)</td>
+                            <td>@Display(row.InkType)</td>
+                            <td>@Display(row.Substrate)</td>
+                            <td class="creative-cell">@Display(row.CreativeNotes ?? row.QuoteLineNotes)</td>
+                            <td>@Display(row.LeadName ?? row.Estimator)</td>
+                            <td>@FormatDate(row.PrepressDate)</td>
+                            <td>@Display(row.Printer ?? row.AssignedMachine ?? row.AssignedOperator)</td>
+                            <td>@FormatDate(row.PrintDate)</td>
+                            <td><span class="@StatusClass(row.PrintStatus)">@Display(row.PrintStatus)</span></td>
+                            <td><span class="@StatusClass(row.FinishStatus)">@Display(row.FinishStatus)</span></td>
+                            <td><span class="@StatusClass(row.PackStatus)">@Display(row.PackStatus)</span></td>
+                            <td><span class="@StatusClass(row.ShipStatus ?? row.ShipmentStatus)">@Display(row.ShipStatus ?? row.ShipmentStatus)</span></td>
+                            <td class="notes-cell">@Display(row.ProductionNotes ?? row.ProductionLineNotes)</td>
+                            <td class="notes-cell">@Display(row.ShippingNotes ?? row.ShipmentLineNotes)</td>
+                            <td class="shipping-cell">@Display(row.Carrier)</td>
+                            <td>@Display(row.TrackingNumber)</td>
+                            <td>@FormatDate(row.ShipDate)</td>
+                            <td class="shipping-cell">@Display(row.InvoiceNumber)</td>
+                            <td>
+                                <button class="open-link" @onclick="() => OpenProduction(row.ProductionOrderId)">Open PO</button>
+
+                                @if (row.ShipmentId.HasValue)
+                                {
+                                    <button class="open-link" @onclick="() => OpenShipment(row.ShipmentId.Value)">Shipment</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private List<ProductionScheduleBoardRow> Rows = new();
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private string SearchText = "";
+    private string StatusFilter = "ALL";
+    private string SortColumn = "DUEDATE";
+    private bool SortAscending = true;
+    private DateTime LastRefresh = DateTime.Now;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private IEnumerable<ProductionScheduleBoardRow> SortedRows
+    {
+        get
+        {
+            IEnumerable<ProductionScheduleBoardRow> query = Rows;
+
+            query = SortColumn switch
+            {
+                "PO" => SortAscending ? query.OrderBy(x => x.ProductionOrderNumber) : query.OrderByDescending(x => x.ProductionOrderNumber),
+                "STATUS" => SortAscending ? query.OrderBy(x => x.LineStatus ?? x.ProductionStatus) : query.OrderByDescending(x => x.LineStatus ?? x.ProductionStatus),
+                "RUSH" => SortAscending ? query.OrderBy(x => x.RushFlag) : query.OrderByDescending(x => x.RushFlag),
+                "ORDERDATE" => SortAscending ? query.OrderBy(x => x.QuoteDate ?? x.ProductionOrderDate) : query.OrderByDescending(x => x.QuoteDate ?? x.ProductionOrderDate),
+                "DUEDATE" => SortAscending ? query.OrderBy(x => x.PromiseDate ?? x.SalesOrderRequestedShipDate ?? x.ProductionRequestedShipDate ?? x.PromisedShipDate ?? x.ProductionDueDate) : query.OrderByDescending(x => x.PromiseDate ?? x.SalesOrderRequestedShipDate ?? x.ProductionRequestedShipDate ?? x.PromisedShipDate ?? x.ProductionDueDate),
+                "DIST" => SortAscending ? query.OrderBy(x => x.CustomerName) : query.OrderByDescending(x => x.CustomerName),
+                "CUSTOMERPO" => SortAscending ? query.OrderBy(x => x.CustomerPONumber) : query.OrderByDescending(x => x.CustomerPONumber),
+                "EST" => SortAscending ? query.OrderBy(x => x.EstimateNumber ?? x.QuoteNumber) : query.OrderByDescending(x => x.EstimateNumber ?? x.QuoteNumber),
+                "JOB" => SortAscending ? query.OrderBy(x => x.ProjectName) : query.OrderByDescending(x => x.ProjectName),
+                "TYPE" => SortAscending ? query.OrderBy(x => x.ProductType) : query.OrderByDescending(x => x.ProductType),
+                "SF" => SortAscending ? query.OrderBy(x => x.SqFt) : query.OrderByDescending(x => x.SqFt),
+                "QTY" => SortAscending ? query.OrderBy(x => x.Quantity) : query.OrderByDescending(x => x.Quantity),
+                "INK" => SortAscending ? query.OrderBy(x => x.InkType) : query.OrderByDescending(x => x.InkType),
+                "SUB" => SortAscending ? query.OrderBy(x => x.Substrate) : query.OrderByDescending(x => x.Substrate),
+                "LEAD" => SortAscending ? query.OrderBy(x => x.LeadName ?? x.Estimator) : query.OrderByDescending(x => x.LeadName ?? x.Estimator),
+                "PREPRESS" => SortAscending ? query.OrderBy(x => x.PrepressDate) : query.OrderByDescending(x => x.PrepressDate),
+                "PRINTER" => SortAscending ? query.OrderBy(x => x.Printer ?? x.AssignedMachine ?? x.AssignedOperator) : query.OrderByDescending(x => x.Printer ?? x.AssignedMachine ?? x.AssignedOperator),
+                "PRINTDATE" => SortAscending ? query.OrderBy(x => x.PrintDate) : query.OrderByDescending(x => x.PrintDate),
+                "PRINTSTATUS" => SortAscending ? query.OrderBy(x => x.PrintStatus) : query.OrderByDescending(x => x.PrintStatus),
+                "FINISHSTATUS" => SortAscending ? query.OrderBy(x => x.FinishStatus) : query.OrderByDescending(x => x.FinishStatus),
+                "PACKSTATUS" => SortAscending ? query.OrderBy(x => x.PackStatus) : query.OrderByDescending(x => x.PackStatus),
+                "SHIPSTATUS" => SortAscending ? query.OrderBy(x => x.ShipStatus ?? x.ShipmentStatus) : query.OrderByDescending(x => x.ShipStatus ?? x.ShipmentStatus),
+                "SHIPMETHOD" => SortAscending ? query.OrderBy(x => x.Carrier) : query.OrderByDescending(x => x.Carrier),
+                "TRACKING" => SortAscending ? query.OrderBy(x => x.TrackingNumber) : query.OrderByDescending(x => x.TrackingNumber),
+                "SHIPDATE" => SortAscending ? query.OrderBy(x => x.ShipDate) : query.OrderByDescending(x => x.ShipDate),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+
+        try
+        {
+            using var conn = GetConnection();
+
+            var rows = await conn.QueryAsync<ProductionScheduleBoardRow>(
+                "dbo.usp_ProductionScheduleBoard_Get",
+                new
+                {
+                    SearchText = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim(),
+                    Status = StatusFilter == "ALL" ? null : StatusFilter
+                },
+                commandType: CommandType.StoredProcedure);
+
+            Rows = rows.ToList();
+            LastRefresh = DateTime.Now;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Rows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        SearchText = "";
+        StatusFilter = "ALL";
+        await LoadAsync();
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString =
+            Config.GetConnectionString("DefaultConnection")
+            ?? Config.GetConnectionString("ERP");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException("No DefaultConnection or ERP connection string was found.");
+        }
+
+        return new SqlConnection(connectionString);
+    }
+
+    private void SortBy(string column)
+    {
+        if (string.Equals(SortColumn, column, StringComparison.OrdinalIgnoreCase))
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIcon(string column)
+    {
+        if (!string.Equals(SortColumn, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    private void OpenProduction(long productionOrderId)
+    {
+        Nav.NavigateTo($"/production-orders/{productionOrderId}");
+    }
+
+    private void OpenShipment(long shipmentId)
+    {
+        Nav.NavigateTo($"/shipments/{shipmentId}");
+    }
+
+    private static string Display(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private static string FormatDate(DateTime? value)
+    {
+        return value.HasValue ? value.Value.ToString("M/d/yy") : "";
+    }
+
+    private static string FormatQty(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N2") : "";
+    }
+
+    private static string StatusClass(string? status)
+    {
+        var normalized = (status ?? "").Trim().ToUpperInvariant();
+
+        return normalized switch
+        {
+            "COMPLETE" => "status-pill status-complete",
+            "SHIPPED" => "status-pill status-shipped",
+            "IN_PROGRESS" => "status-pill status-in-progress",
+            "READY TO SHIP" => "status-pill status-ready-to-ship",
+            "QUEUED" => "status-pill status-queued",
+            "OPEN" => "status-pill status-open",
+            "CANCELLED" => "status-pill status-cancelled",
+            "BLOCKED" => "status-pill status-blocked",
+            "" => "status-pill status-default",
+            _ => "status-pill status-default"
+        };
+    }
+
+    private sealed class ProductionScheduleBoardRow
+    {
+        public long ProductionScheduleRowId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long ProductionOrderLineId { get; set; }
+        public int LineNo { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? CustomerPONumber { get; set; }
+        public DateTime? CustomerPODate { get; set; }
+        public DateTime? SalesOrderRequestedShipDate { get; set; }
+        public DateTime? ProductionRequestedShipDate { get; set; }
+        public DateTime? PromisedShipDate { get; set; }
+        public string? PromiseStatus { get; set; }
+        public DateTime? ProductionDueDate { get; set; }
+        public long? SpreadsheetQuoteId { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? EstimateNumber { get; set; }
+        public string? CustomerName { get; set; }
+        public string? ProjectName { get; set; }
+        public string? State { get; set; }
+        public string? Estimator { get; set; }
+        public string? SalesRep { get; set; }
+        public DateTime? QuoteDate { get; set; }
+        public DateTime? ProductionOrderDate { get; set; }
+        public DateTime? ProductionCreatedAt { get; set; }
+        public string? ProductionStatus { get; set; }
+        public string? LineStatus { get; set; }
+        public string? ProductName { get; set; }
+        public string? Brand { get; set; }
+        public string? ProductType { get; set; }
+        public string? Substrate { get; set; }
+        public string? DesignCode { get; set; }
+        public string? DesignName { get; set; }
+        public decimal? WidthIn { get; set; }
+        public decimal? HeightIn { get; set; }
+        public decimal? Quantity { get; set; }
+        public decimal? QtyProduced { get; set; }
+        public decimal? QtyDamaged { get; set; }
+        public string? UomCode { get; set; }
+        public bool RushFlag { get; set; }
+        public bool PartsFlag { get; set; }
+        public decimal? SqFt { get; set; }
+        public string? SellUom { get; set; }
+        public string? InkType { get; set; }
+        public string? Coating { get; set; }
+        public string? PrintSurface { get; set; }
+        public string? PrintQueue { get; set; }
+        public string? FinishQueue { get; set; }
+        public string? SalesLineProductionStatus { get; set; }
+        public string? PrintStatus { get; set; }
+        public string? FinishStatus { get; set; }
+        public string? PackStatus { get; set; }
+        public string? ShipStatus { get; set; }
+        public bool InventoryReady { get; set; }
+        public DateTime? PromiseDate { get; set; }
+        public bool ScheduleConflict { get; set; }
+        public string? PreflightStatus { get; set; }
+        public string? AssignedDepartment { get; set; }
+        public string? AssignedMachine { get; set; }
+        public string? AssignedOperator { get; set; }
+        public string? QuoteDepartment { get; set; }
+        public string? PromiseRisk { get; set; }
+        public string? QuoteLineNotes { get; set; }
+        public string? ProductionNotes { get; set; }
+        public string? ProductionLineNotes { get; set; }
+        public long? ShipmentId { get; set; }
+        public string? ShipmentNumber { get; set; }
+        public string? ShipmentStatus { get; set; }
+        public DateTime? ShipDate { get; set; }
+        public string? Carrier { get; set; }
+        public string? TrackingNumber { get; set; }
+        public string? ShippingNotes { get; set; }
+        public long? ShipmentLineId { get; set; }
+        public decimal? ShipmentQuantity { get; set; }
+        public decimal? QuantityShipped { get; set; }
+        public string? ShipmentLineStatus { get; set; }
+        public string? ShipmentLineNotes { get; set; }
+        public string? LeadName { get; set; }
+        public string? PrepressDesigner { get; set; }
+        public DateTime? PrepressDate { get; set; }
+        public string? Printer { get; set; }
+        public DateTime? PrintDate { get; set; }
+        public decimal? PrintHours { get; set; }
+        public string? CreativeNotes { get; set; }
+        public string? QCNotes { get; set; }
+        public string? InvoiceNumber { get; set; }
+        public DateTime? LineCreatedAt { get; set; }
+        public DateTime? LineUpdatedAt { get; set; }
+    }
+}

@@ -1,0 +1,178 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+@if (Loading)
+{
+    <span class="production-packet-print-pill production-packet-print-none">Loading...</span>
+}
+else if (!string.IsNullOrWhiteSpace(ErrorMessage))
+{
+    <span class="production-packet-print-pill production-packet-print-needed" title="@ErrorMessage">Error</span>
+}
+else if (Status is null || Status.LatestAppliedRevisionNo is null)
+{
+    <span class="production-packet-print-pill production-packet-print-none">No Applied Revision</span>
+}
+else if (Status.LatestMatchingPrintAuditId.HasValue)
+{
+    <span class="production-packet-print-pill production-packet-print-ok"
+          title="Latest revision packet printed by @Status.LatestMatchingPrintedBy on @(Status.LatestMatchingPrintedAt.HasValue ? Status.LatestMatchingPrintedAt.Value.ToString("MM/dd/yyyy") : "")">
+        Printed @Status.LatestMatchingPrintedAt?.ToString("MM/dd/yyyy")
+    </span>
+}
+else if (Status.LatestAnyPrintAuditId.HasValue)
+{
+    <span class="production-packet-print-pill production-packet-print-needed"
+          title="Latest packet print was for revision @(Status.LatestAnyPrintRevisionNo?.ToString() ?? "none") on @(Status.LatestAnyPrintedAt.HasValue ? Status.LatestAnyPrintedAt.Value.ToString("MM/dd/yyyy") : "")">
+        Not Printed Since Revision #@Status.LatestAppliedRevisionNo
+    </span>
+}
+else
+{
+    <span class="production-packet-print-pill production-packet-print-needed">
+        Not Printed Since Revision #@Status.LatestAppliedRevisionNo
+    </span>
+}
+
+@code {
+    [Parameter]
+    public long ProductionOrderId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private ProductionPacketPrintStatus? Status;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadStatusAsync();
+    }
+
+    private async Task LoadStatusAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Status = null;
+
+        try
+        {
+            if (ProductionOrderId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            var sql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT TOP (1)",
+                "    LatestAppliedSalesOrderRevisionId = latestRevision.SalesOrderRevisionId,",
+                "    LatestAppliedRevisionNo = latestRevision.RevisionNo,",
+                "    LatestAppliedRevisionAppliedAt = latestRevision.AppliedAt,",
+                "",
+                "    LatestMatchingPrintAuditId = matchingPrint.ProductionPrintPacketAuditId,",
+                "    LatestMatchingPrintedBy = matchingPrint.PrintedBy,",
+                "    LatestMatchingPrintedAt = matchingPrint.PrintedAt,",
+                "    LatestMatchingPrintStatus = matchingPrint.PrintStatus,",
+                "",
+                "    LatestAnyPrintAuditId = anyPrint.ProductionPrintPacketAuditId,",
+                "    LatestAnyPrintedBy = anyPrint.PrintedBy,",
+                "    LatestAnyPrintedAt = anyPrint.PrintedAt,",
+                "    LatestAnyPrintStatus = anyPrint.PrintStatus,",
+                "    LatestAnyPrintRevisionNo = anyPrint.LatestAppliedRevisionNo",
+                "FROM dbo.ProductionOrder po",
+                "OUTER APPLY",
+                "(",
+                "    SELECT TOP (1)",
+                "        r.SalesOrderRevisionId,",
+                "        r.RevisionNo,",
+                "        r.AppliedAt",
+                "    FROM dbo.SalesOrderRevision r",
+                "    WHERE r.SalesOrderId = po.SalesOrderId",
+                "      AND r.RevisionStatus = 'APPLIED'",
+                "    ORDER BY",
+                "        r.AppliedAt DESC,",
+                "        r.SalesOrderRevisionId DESC",
+                ") latestRevision",
+                "OUTER APPLY",
+                "(",
+                "    SELECT TOP (1)",
+                "        a.ProductionPrintPacketAuditId,",
+                "        a.LatestAppliedSalesOrderRevisionId,",
+                "        a.LatestAppliedRevisionNo,",
+                "        a.PrintStatus,",
+                "        a.PrintedBy,",
+                "        a.PrintedAt",
+                "    FROM dbo.ProductionPrintPacketAudit a",
+                "    WHERE a.ProductionOrderId = po.ProductionOrderId",
+                "      AND a.LatestAppliedSalesOrderRevisionId = latestRevision.SalesOrderRevisionId",
+                "    ORDER BY a.ProductionPrintPacketAuditId DESC",
+                ") matchingPrint",
+                "OUTER APPLY",
+                "(",
+                "    SELECT TOP (1)",
+                "        a.ProductionPrintPacketAuditId,",
+                "        a.LatestAppliedSalesOrderRevisionId,",
+                "        a.LatestAppliedRevisionNo,",
+                "        a.PrintStatus,",
+                "        a.PrintedBy,",
+                "        a.PrintedAt",
+                "    FROM dbo.ProductionPrintPacketAudit a",
+                "    WHERE a.ProductionOrderId = po.ProductionOrderId",
+                "    ORDER BY a.ProductionPrintPacketAuditId DESC",
+                ") anyPrint",
+                "WHERE po.ProductionOrderId = @ProductionOrderId"
+            });
+
+            Status =
+                await conn.QueryFirstOrDefaultAsync<ProductionPacketPrintStatus>(
+                    sql,
+                    new { ProductionOrderId });
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private sealed class ProductionPacketPrintStatus
+    {
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+
+        public long? LatestMatchingPrintAuditId { get; set; }
+        public string? LatestMatchingPrintedBy { get; set; }
+        public DateTime? LatestMatchingPrintedAt { get; set; }
+        public string? LatestMatchingPrintStatus { get; set; }
+
+        public long? LatestAnyPrintAuditId { get; set; }
+        public string? LatestAnyPrintedBy { get; set; }
+        public DateTime? LatestAnyPrintedAt { get; set; }
+        public string? LatestAnyPrintStatus { get; set; }
+        public int? LatestAnyPrintRevisionNo { get; set; }
+    }
+}

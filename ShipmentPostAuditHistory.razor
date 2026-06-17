@@ -1,0 +1,306 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+<style>
+    .shipment-post-history-panel {
+        margin-top: 18px;
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 14px;
+    }
+
+    .shipment-post-history-panel h3 {
+        margin-top: 0;
+        margin-bottom: 10px;
+    }
+
+    .shipment-post-history-grid {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .shipment-post-history-grid th {
+        background: #0b5d2a;
+        color: #ffffff;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .shipment-post-history-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .shipment-post-history-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .shipment-post-history-pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        white-space: nowrap;
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .shipment-post-history-pill.cleared {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .shipment-post-history-pill.blocked {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .shipment-post-history-muted {
+        color: #666;
+    }
+
+    .shipment-post-history-error {
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+</style>
+
+<div class="shipment-post-history-panel">
+    <h3>Shipment Posting History</h3>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="shipment-post-history-error">@ErrorMessage</div>
+    }
+    else if (Loading)
+    {
+        <p>Loading posting history...</p>
+    }
+    else if (Rows.Count == 0)
+    {
+        <p class="shipment-post-history-muted">No shipment posting history has been recorded yet.</p>
+    }
+    else
+    {
+        <table class="shipment-post-history-grid">
+            <thead>
+                <tr>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("POSTED_AT")'>Posted At @SortIndicator("POSTED_AT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("POSTED_BY")'>Posted By @SortIndicator("POSTED_BY")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("STATUS")'>Status @SortIndicator("STATUS")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("REVISION")'>Revision # @SortIndicator("REVISION")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("GATE")'>Gate Status @SortIndicator("GATE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("CARRIER")'>Carrier @SortIndicator("CARRIER")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortRows("TRACKING")'>Tracking @SortIndicator("TRACKING")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in SortedRows)
+                {
+                    <tr>
+                        <td>@row.PostedAt.ToString("MM/dd/yyyy")</td>
+                        <td>@row.PostedBy</td>
+                        <td>@row.StatusAtPost</td>
+                        <td>@(row.LatestAppliedRevisionNo?.ToString() ?? "")</td>
+                        <td>
+                            <span class="@GetGateClass(row.ShipmentGateStatus)" title="@row.ShipmentGateMessage">
+                                @GetGateDisplay(row.ShipmentGateStatus)
+                            </span>
+                        </td>
+                        <td>@row.Carrier</td>
+                        <td>@row.TrackingNumber</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long ShipmentId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private List<ShipmentPostAuditRow> Rows = new();
+
+    private string CurrentSort = "POSTED_AT";
+    private bool SortAscending = false;
+
+
+    private IEnumerable<ShipmentPostAuditRow> SortedRows
+    {
+        get
+        {
+            IEnumerable<ShipmentPostAuditRow> query = Rows;
+
+            query = CurrentSort switch
+            {
+                "POSTED_AT" => SortAscending ? query.OrderBy(x => x.PostedAt) : query.OrderByDescending(x => x.PostedAt),
+                "POSTED_BY" => SortAscending ? query.OrderBy(x => x.PostedBy) : query.OrderByDescending(x => x.PostedBy),
+                "STATUS" => SortAscending ? query.OrderBy(x => x.StatusAtPost) : query.OrderByDescending(x => x.StatusAtPost),
+                "REVISION" => SortAscending ? query.OrderBy(x => x.LatestAppliedRevisionNo) : query.OrderByDescending(x => x.LatestAppliedRevisionNo),
+                "GATE" => SortAscending ? query.OrderBy(x => x.ShipmentGateStatus) : query.OrderByDescending(x => x.ShipmentGateStatus),
+                "CARRIER" => SortAscending ? query.OrderBy(x => x.Carrier) : query.OrderByDescending(x => x.Carrier),
+                "TRACKING" => SortAscending ? query.OrderBy(x => x.TrackingNumber) : query.OrderByDescending(x => x.TrackingNumber),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortRows(string column)
+    {
+        if (string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            SortAscending = !SortAscending;
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Rows = new();
+
+        try
+        {
+            if (ShipmentId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            Rows =
+                (await conn.QueryAsync<ShipmentPostAuditRow>(
+                    "dbo.usp_ShipmentPostAudit_GetForShipment",
+                    new { ShipmentId },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Rows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string GetGateDisplay(string? value)
+    {
+        return value switch
+        {
+            "CLEARED" => "Cleared",
+            "NO_APPLIED_REVISION" => "No Applied Revision",
+            "BLOCKED_ACK" => "Blocked - Ack",
+            "BLOCKED_PRINT" => "Blocked - Print",
+            _ => value ?? ""
+        };
+    }
+
+    private static string GetGateClass(string? value)
+    {
+        return value switch
+        {
+            "CLEARED" => "shipment-post-history-pill cleared",
+            "NO_APPLIED_REVISION" => "shipment-post-history-pill",
+            "BLOCKED_ACK" => "shipment-post-history-pill blocked",
+            "BLOCKED_PRINT" => "shipment-post-history-pill blocked",
+            _ => "shipment-post-history-pill"
+        };
+    }
+
+    private sealed class ShipmentPostAuditRow
+    {
+        public long ShipmentPostAuditId { get; set; }
+        public long ShipmentId { get; set; }
+        public string? ShipmentNumber { get; set; }
+        public long? ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? StatusAtPost { get; set; }
+        public DateTime? ShipDate { get; set; }
+        public string? Carrier { get; set; }
+        public string? TrackingNumber { get; set; }
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+        public long? LatestMatchingPrintAuditId { get; set; }
+        public string? LatestMatchingPrintedBy { get; set; }
+        public DateTime? LatestMatchingPrintedAt { get; set; }
+        public string? ShipmentGateStatus { get; set; }
+        public string? ShipmentGateMessage { get; set; }
+        public string? PostedBy { get; set; }
+        public DateTime PostedAt { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+    }
+}

@@ -1,0 +1,253 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+@if (!Loading && LatestRevision is not null)
+{
+    <div class="print-revision-notice">
+        <div class="print-revision-title">REVISION / CHANGE ORDER NOTICE</div>
+
+        <div class="print-revision-summary">
+            <strong>Latest Applied Revision:</strong>
+            Revision #@LatestRevision.RevisionNo
+
+            @if (LatestRevision.AppliedAt.HasValue)
+            {
+                <span> applied @LatestRevision.AppliedAt.Value.ToString("MM/dd/yyyy")</span>
+            }
+
+            @if (Acknowledgement is not null)
+            {
+                <span>
+                    | <strong>Acknowledged:</strong>
+                    @Acknowledgement.AcknowledgedBy
+                    on @Acknowledgement.AcknowledgedAt.ToString("MM/dd/yyyy")
+                </span>
+
+                @if (!string.IsNullOrWhiteSpace(Acknowledgement.Notes))
+                {
+                    <span> | <strong>Notes:</strong> @Acknowledgement.Notes</span>
+                }
+            }
+            else
+            {
+                <span> | <strong>Production Acknowledgement:</strong> REQUIRED / NOT YET ACKNOWLEDGED</span>
+            }
+        </div>
+
+        @if (RevisionDetails.Count > 0)
+        {
+            <table class="print-revision-table">
+                <thead>
+                    <tr>
+                        <th>Line</th>
+                        <th>Change</th>
+                        <th>Field</th>
+                        <th>Old Value</th>
+                        <th>New Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var detail in RevisionDetails)
+                    {
+                        <tr>
+                            <td>@(detail.LineNo?.ToString() ?? "")</td>
+                            <td>@detail.ChangeType</td>
+                            <td>@GetFieldDisplayName(detail.FieldName)</td>
+                            <td>@detail.OldValue</td>
+                            <td>@detail.NewValue</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="print-revision-summary">
+                No detailed change rows were found for this revision.
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public long ProductionOrderId { get; set; }
+
+    private bool Loading = true;
+    private ProductionPrintRevisionItem? LatestRevision;
+    private ProductionPrintRevisionAcknowledgement? Acknowledgement;
+    private List<ProductionPrintRevisionDetail> RevisionDetails = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadRevisionNoticeAsync();
+    }
+
+    private async Task LoadRevisionNoticeAsync()
+    {
+        Loading = true;
+        LatestRevision = null;
+        Acknowledgement = null;
+        RevisionDetails = new();
+
+        try
+        {
+            if (ProductionOrderId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            var revisionSql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT TOP (1)",
+                "    r.SalesOrderRevisionId,",
+                "    r.SalesOrderId,",
+                "    r.RevisionNo,",
+                "    r.RevisionStatus,",
+                "    r.RevisionReason,",
+                "    r.AppliedBy,",
+                "    r.AppliedAt",
+                "FROM dbo.ProductionOrder po",
+                "INNER JOIN dbo.SalesOrderRevision r",
+                "    ON r.SalesOrderId = po.SalesOrderId",
+                "WHERE po.ProductionOrderId = @ProductionOrderId",
+                "  AND r.RevisionStatus = 'APPLIED'",
+                "ORDER BY",
+                "    r.AppliedAt DESC,",
+                "    r.SalesOrderRevisionId DESC"
+            });
+
+            LatestRevision =
+                await conn.QueryFirstOrDefaultAsync<ProductionPrintRevisionItem>(
+                    revisionSql,
+                    new { ProductionOrderId });
+
+            if (LatestRevision is null)
+                return;
+
+            var ackSql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT TOP (1)",
+                "    ProductionRevisionAcknowledgementId,",
+                "    ProductionOrderId,",
+                "    SalesOrderRevisionId,",
+                "    AcknowledgedBy,",
+                "    AcknowledgedAt,",
+                "    Notes",
+                "FROM dbo.ProductionRevisionAcknowledgement",
+                "WHERE ProductionOrderId = @ProductionOrderId",
+                "  AND SalesOrderRevisionId = @SalesOrderRevisionId",
+                "ORDER BY ProductionRevisionAcknowledgementId DESC"
+            });
+
+            Acknowledgement =
+                await conn.QueryFirstOrDefaultAsync<ProductionPrintRevisionAcknowledgement>(
+                    ackSql,
+                    new
+                    {
+                        ProductionOrderId,
+                        SalesOrderRevisionId = LatestRevision.SalesOrderRevisionId
+                    });
+
+            var detailSql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT",
+                "    SalesOrderRevisionDetailId,",
+                "    SalesOrderRevisionId,",
+                "    [LineNo],",
+                "    ChangeType,",
+                "    FieldName,",
+                "    OldValue,",
+                "    NewValue",
+                "FROM dbo.SalesOrderRevisionDetail",
+                "WHERE SalesOrderRevisionId = @SalesOrderRevisionId",
+                "ORDER BY",
+                "    ISNULL([LineNo], 0),",
+                "    SalesOrderRevisionDetailId"
+            });
+
+            RevisionDetails =
+                (await conn.QueryAsync<ProductionPrintRevisionDetail>(
+                    detailSql,
+                    new { LatestRevision.SalesOrderRevisionId }))
+                .ToList();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string GetFieldDisplayName(string? fieldName)
+    {
+        return fieldName switch
+        {
+            "WidthIn" => "Width (in)",
+            "HeightIn" => "Height (in)",
+            "DesignName" => "Design Name",
+            "ProductType" => "Product Type",
+            "LineNo" => "Line #",
+            "UnitPrice" => "Unit Price",
+            "ExtendedPrice" => "Extended Price",
+            "PartsFlag" => "Parts",
+            "QuoteNumber" => "Quote #",
+            "ProjectName" => "Project Name",
+            "SqFt" => "SqFt",
+            _ => fieldName ?? ""
+        };
+    }
+
+    private sealed class ProductionPrintRevisionItem
+    {
+        public long SalesOrderRevisionId { get; set; }
+        public long SalesOrderId { get; set; }
+        public int RevisionNo { get; set; }
+        public string? RevisionStatus { get; set; }
+        public string? RevisionReason { get; set; }
+        public string? AppliedBy { get; set; }
+        public DateTime? AppliedAt { get; set; }
+    }
+
+    private sealed class ProductionPrintRevisionAcknowledgement
+    {
+        public long ProductionRevisionAcknowledgementId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public long SalesOrderRevisionId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime AcknowledgedAt { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    private sealed class ProductionPrintRevisionDetail
+    {
+        public long SalesOrderRevisionDetailId { get; set; }
+        public long SalesOrderRevisionId { get; set; }
+        public int? LineNo { get; set; }
+        public string? ChangeType { get; set; }
+        public string? FieldName { get; set; }
+        public string? OldValue { get; set; }
+        public string? NewValue { get; set; }
+    }
+}

@@ -1,0 +1,654 @@
+@page "/sales-orders/workspace/{SalesOrderId:long}"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Sales Order Workspace</PageTitle>
+
+<div class="erp-shell">
+
+    <div class="erp-header">
+        Sales Order Workspace — @Header.DisplayNumber
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div class="erp-message erp-message-success">@Message</div>
+    }
+
+    <div class="erp-subheader">
+        <div class="erp-field-box">Sales Order ID <input value="@Header.SalesOrderId" readonly /></div>
+        <div class="erp-field-box">Order Number <input value="@Header.DisplayNumber" readonly /></div>
+        <div class="erp-field-box">Customer ID <input value="@Header.CustomerId" readonly /></div>
+        <div class="erp-field-box">Order Date <input value="@Header.OrderDate.ToString("MM/dd/yyyy")" readonly /></div>
+        <div class="erp-field-box">Status <input @bind="Header.Status" /></div>
+        <div class="erp-field-box">Quote ID <input value="@Header.SpreadsheetQuoteId" readonly /></div>
+        <div class="erp-field-box">Quote Number <input value="@Header.QuoteNumber" readonly /></div>
+        <div class="erp-field-box">Project Name <input value="@Header.ProjectName" readonly /></div>
+    </div>
+
+    <div class="erp-toolbar">
+        <button @onclick="BackToSalesOrders">Back to Sales Orders</button>
+        <button class="erp-btn-purple" @onclick="OpenQuote">Open Source Quote</button>
+        <button class="erp-btn-primary" disabled>Send to Production</button>
+        <button class="erp-btn-success" @onclick="SaveSalesOrderAsync">Save Sales Order</button>
+    </div>
+
+    <div class="erp-section-title">
+        Operational Sales Order Lines
+    </div>
+
+    <div class="erp-grid-wrap">
+        <table class="erp-grid">
+            <thead>
+                <tr>
+                    <th class="erp-frozen">Line</th>
+                    <th class="erp-frozen-2">Product Name</th>
+                    <th>Product</th>
+                    <th>Product Type</th>
+                    <th>Brand</th>
+                    <th>Design Code</th>
+                    <th>Design Name</th>
+                    <th>Sell UOM</th>
+                    <th>Ink Type</th>
+                    <th>Coating</th>
+                    <th>Print Surface</th>
+                    <th>Strikeoff?</th>
+                    <th>Parts?</th>
+                    <th>Width</th>
+                    <th>Height</th>
+                    <th>Qty</th>
+                    <th>Line Subtotal</th>
+                    <th>Line Total</th>
+                    <th>Department</th>
+                    <th>Promise Risk</th>
+                    <th>Production Status</th>
+                    <th>Print Queue</th>
+                    <th>Finish Queue</th>
+                    <th>Shipping Status</th>
+                    <th>Inventory Ready</th>
+                    <th>Promise Date</th>
+                    <th>Schedule Conflict</th>
+                    <th>Preflight</th>
+                    <th>Print</th>
+                    <th>Finish</th>
+                    <th>Pack</th>
+                    <th>Ship</th>
+                    <th>Assigned Dept</th>
+                    <th>Machine</th>
+                    <th>Operator</th>
+                    <th>Started</th>
+                    <th>Completed</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in Lines)
+                {
+                    <tr>
+                        <td class="erp-frozen erp-locked">
+                            <input value="@row.LineNo" readonly />
+                        </td>
+
+                        <td class="erp-frozen-2 erp-editable">
+                            <input @bind="row.ProductName" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.Product" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.ProductType" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.Brand" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.DesignCode" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.DesignName" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.SellUom" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.InkType" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.Coating" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.PrintSurface" />
+                        </td>
+
+                        <td class="erp-locked">
+                            <input value="@(row.StrikeOffFlag ? "Y" : "N")" readonly />
+                        </td>
+
+                        <td class="erp-locked">
+                            <input value="@(row.PartsFlag ? "Y" : "N")" readonly />
+                        </td>
+
+                        <td class="erp-calculated">
+                            <input value="@row.WidthIn.ToString("N2")" readonly />
+                        </td>
+
+                        <td class="erp-calculated">
+                            <input value="@row.HeightIn.ToString("N2")" readonly />
+                        </td>
+
+                        <td class="erp-calculated">
+                            <input value="@row.Quantity.ToString("N2")" readonly />
+                        </td>
+
+                        <td class="erp-calculated">
+                            <input value="@row.LineSubtotal.ToString("N2")" readonly />
+                        </td>
+
+                        <td class="erp-calculated">
+                            <input value="@row.LineTotal.ToString("N2")" readonly />
+                        </td>
+
+                        <td class="erp-locked">
+                            <input value="@row.Department" readonly />
+                        </td>
+
+                        <td class="@GetRiskClass(row)">
+                            <input value="@row.PromiseRisk" readonly />
+                        </td>
+
+                        <td class="@GetProductionStatusClass(row)">
+                            <select @bind="row.ProductionStatus">
+                                @foreach (var item in ProductionStatuses)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.PrintQueue" />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.FinishQueue" />
+                        </td>
+
+                        <td class="@GetShippingStatusClass(row)">
+                            <select @bind="row.ShippingStatus">
+                                @foreach (var item in WorkflowStatuses)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="@(row.InventoryReady ? "erp-good" : "erp-warning")">
+                            <input type="checkbox" @bind="row.InventoryReady" />
+                        </td>
+
+                        <td class="@GetPromiseDateClass(row)">
+                            <input type="date" @bind="row.PromiseDate" />
+                        </td>
+
+                        <td class="@(row.ScheduleConflict ? "erp-danger" : "erp-good")">
+                            <input type="checkbox" @bind="row.ScheduleConflict" />
+                        </td>
+
+                        <td class="@GetWorkflowClass(row.PreflightStatus)">
+                            <select @bind="row.PreflightStatus">
+                                @foreach (var item in WorkflowStatuses)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="@GetWorkflowClass(row.PrintStatus)">
+                            <select @bind="row.PrintStatus">
+                                @foreach (var item in WorkflowStatuses)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="@GetWorkflowClass(row.FinishStatus)">
+                            <select @bind="row.FinishStatus">
+                                @foreach (var item in WorkflowStatuses)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="@GetWorkflowClass(row.PackStatus)">
+                            <select @bind="row.PackStatus">
+                                @foreach (var item in WorkflowStatuses)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="@GetWorkflowClass(row.ShipStatus)">
+                            <select @bind="row.ShipStatus">
+                                @foreach (var item in WorkflowStatuses)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select @bind="row.AssignedDepartment">
+                                <option value=""></option>
+                                @foreach (var item in Departments)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <select @bind="row.AssignedMachine">
+                                <option value=""></option>
+                                @foreach (var item in Machines)
+                                {
+                                    <option value="@item.ValueCode">@item.ValueName</option>
+                                }
+                            </select>
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.AssignedOperator" />
+                        </td>
+
+                        <td class="erp-locked">
+                            <input value="@(row.ProductionStartedAt?.ToString("MM/dd/yyyy"))" readonly />
+                        </td>
+
+                        <td class="erp-locked">
+                            <input value="@(row.ProductionCompletedAt?.ToString("MM/dd/yyyy"))" readonly />
+                        </td>
+
+                        <td class="erp-editable">
+                            <input @bind="row.SpecialDesignNotes" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="erp-panels">
+        <div class="erp-panel">
+            <strong>Order Notes</strong><br />
+            <textarea @bind="Header.Notes" style="width:100%; height:120px; margin-top:8px;"></textarea>
+        </div>
+
+        <div class="erp-panel">
+            <div class="erp-total-row"><span>Lines</span><strong>@Lines.Count</strong></div>
+            <div class="erp-total-row"><span>Total Qty</span><strong>@Lines.Sum(x => x.Quantity).ToString("N2")</strong></div>
+            <div class="erp-total-row"><span>Subtotal</span><strong>@Lines.Sum(x => x.LineSubtotal).ToString("C")</strong></div>
+            <div class="erp-total-row erp-grand-total"><span>Total</span><span>@Lines.Sum(x => x.LineTotal).ToString("C")</span></div>
+        </div>
+    </div>
+
+</div>
+
+@code {
+    [Parameter] public long SalesOrderId { get; set; }
+
+    private SalesOrderHeaderRow Header = new();
+    private List<SalesOrderLineRow> Lines = new();
+
+    private List<LookupValue> ProductionStatuses = new();
+    private List<LookupValue> WorkflowStatuses = new();
+    private List<LookupValue> Departments = new();
+    private List<LookupValue> Machines = new();
+
+    private string Message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadLookups();
+        await LoadSalesOrderAsync();
+    }
+
+    private SqlConnection GetConnection()
+    {
+        return new SqlConnection(Config.GetConnectionString("ERP"));
+    }
+
+    private async Task LoadLookups()
+    {
+        using var conn = GetConnection();
+
+        var sql = @"
+SELECT
+    c.CategoryCode,
+    v.ValueCode,
+    v.ValueName,
+    v.SortOrder
+FROM dbo.ERPLookupCategory c
+INNER JOIN dbo.ERPLookupValue v
+    ON c.ERPLookupCategoryId = v.ERPLookupCategoryId
+WHERE
+    c.IsActive = 1
+    AND v.IsActive = 1
+ORDER BY
+    c.CategoryCode,
+    v.SortOrder,
+    v.ValueName;
+";
+
+        var all =
+            (await conn.QueryAsync<LookupValue>(sql))
+            .ToList();
+
+        ProductionStatuses =
+            all.Where(x => x.CategoryCode == "PRODUCTION_STATUS").ToList();
+
+        WorkflowStatuses =
+            all.Where(x => x.CategoryCode == "WORKFLOW_STATUS").ToList();
+
+        Departments =
+            all.Where(x => x.CategoryCode == "DEPARTMENT").ToList();
+
+        Machines =
+            all.Where(x => x.CategoryCode == "MACHINE").ToList();
+    }
+
+    private async Task LoadSalesOrderAsync()
+    {
+        using var conn = GetConnection();
+
+        var headerSql = @"
+SELECT
+    SalesOrderId,
+    OrderNumber,
+    SalesOrderNumber,
+    CustomerId,
+    OrderDate,
+    [Status],
+    Notes,
+    CreatedBy,
+    CreatedAt,
+    SpreadsheetQuoteId,
+    QuoteNumber,
+    ProjectName
+FROM dbo.SalesOrder
+WHERE SalesOrderId = @SalesOrderId;
+";
+
+        var header =
+            await conn.QueryFirstOrDefaultAsync<SalesOrderHeaderRow>(
+                headerSql,
+                new { SalesOrderId });
+
+        if (header is null)
+        {
+            Message = "Sales order not found.";
+            return;
+        }
+
+        Header = header;
+
+        var lineSql = @"
+SELECT
+    SalesOrderLineId,
+    SalesOrderId,
+    [LineNo],
+    ProductName,
+    Brand,
+    DesignCode,
+    DesignName,
+    ProductType,
+    Product,
+    SellUom,
+    InkType,
+    Coating,
+    PrintSurface,
+    StrikeOffFlag,
+    PartsFlag,
+    WidthIn,
+    HeightIn,
+    Quantity,
+    SpecialDesignNotes,
+    LineSubtotal,
+    LineTotal,
+    Department,
+    PromiseRisk,
+    ISNULL(ProductionStatus, 'READY') AS ProductionStatus,
+    ISNULL(PrintQueue, '') AS PrintQueue,
+    ISNULL(FinishQueue, '') AS FinishQueue,
+    ISNULL(ShippingStatus, 'PENDING') AS ShippingStatus,
+    InventoryReady,
+    PromiseDate,
+    ScheduleConflict,
+    ISNULL(PreflightStatus, 'READY') AS PreflightStatus,
+    ISNULL(PrintStatus, 'PENDING') AS PrintStatus,
+    ISNULL(FinishStatus, 'PENDING') AS FinishStatus,
+    ISNULL(PackStatus, 'PENDING') AS PackStatus,
+    ISNULL(ShipStatus, 'PENDING') AS ShipStatus,
+    ProductionStartedAt,
+    ProductionCompletedAt,
+    ISNULL(AssignedDepartment, '') AS AssignedDepartment,
+    ISNULL(AssignedMachine, '') AS AssignedMachine,
+    ISNULL(AssignedOperator, '') AS AssignedOperator
+FROM dbo.SalesOrderLine
+WHERE SalesOrderId = @SalesOrderId
+ORDER BY [LineNo], SalesOrderLineId;
+";
+
+        Lines =
+            (await conn.QueryAsync<SalesOrderLineRow>(
+                lineSql,
+                new { SalesOrderId }))
+            .ToList();
+    }
+
+    private async Task SaveSalesOrderAsync()
+    {
+        using var conn = GetConnection();
+
+        foreach (var line in Lines)
+        {
+            await conn.ExecuteAsync(
+                "dbo.usp_SalesOrderWorkspace_SaveLine",
+                new
+                {
+                    line.SalesOrderLineId,
+                    line.ProductionStatus,
+                    line.PrintQueue,
+                    line.FinishQueue,
+                    line.ShippingStatus,
+                    line.InventoryReady,
+                    line.PromiseDate,
+                    line.ScheduleConflict,
+                    line.PreflightStatus,
+                    line.PrintStatus,
+                    line.FinishStatus,
+                    line.PackStatus,
+                    line.ShipStatus,
+                    line.AssignedDepartment,
+                    line.AssignedMachine,
+                    line.AssignedOperator,
+                    line.SpecialDesignNotes
+                },
+                commandType: System.Data.CommandType.StoredProcedure);
+        }
+
+        Message = "Sales order workspace saved successfully.";
+    }
+
+    private void BackToSalesOrders()
+    {
+        Nav.NavigateTo("/sales-orders");
+    }
+
+    private void OpenQuote()
+    {
+        if (Header.SpreadsheetQuoteId.HasValue && Header.SpreadsheetQuoteId.Value > 0)
+        {
+            Nav.NavigateTo($"/quotes/spreadsheet-workspace/{Header.SpreadsheetQuoteId.Value}");
+        }
+    }
+
+    private string GetRiskClass(SalesOrderLineRow row)
+    {
+        return row.PromiseRisk switch
+        {
+            "HIGH" => "erp-danger",
+            "MEDIUM" => "erp-warning",
+            _ => "erp-locked"
+        };
+    }
+
+    private string GetProductionStatusClass(SalesOrderLineRow row)
+    {
+        return row.ProductionStatus?.ToUpperInvariant() switch
+        {
+            "READY" => "erp-good",
+            "IN_PRODUCTION" => "erp-info",
+            "IN PRODUCTION" => "erp-info",
+            "ON_HOLD" => "erp-warning",
+            "ON HOLD" => "erp-warning",
+            "BLOCKED" => "erp-danger",
+            "COMPLETE" => "erp-calculated",
+            _ => "erp-editable"
+        };
+    }
+
+    private string GetShippingStatusClass(SalesOrderLineRow row)
+    {
+        return row.ShippingStatus?.ToUpperInvariant() switch
+        {
+            "SHIPPED" => "erp-good",
+            "READY" => "erp-info",
+            "PENDING" => "erp-warning",
+            "BLOCKED" => "erp-danger",
+            "COMPLETE" => "erp-calculated",
+            _ => "erp-editable"
+        };
+    }
+
+    private string GetPromiseDateClass(SalesOrderLineRow row)
+    {
+        if (!row.PromiseDate.HasValue)
+            return "erp-warning";
+
+        if (row.PromiseDate.Value.Date < DateTime.Today)
+            return "erp-danger";
+
+        if (row.PromiseDate.Value.Date <= DateTime.Today.AddDays(2))
+            return "erp-warning";
+
+        return "erp-good";
+    }
+
+    private string GetWorkflowClass(string? status)
+    {
+        return status?.ToUpperInvariant() switch
+        {
+            "READY" => "erp-good",
+            "PENDING" => "erp-warning",
+            "IN_PROGRESS" => "erp-info",
+            "IN PROGRESS" => "erp-info",
+            "COMPLETE" => "erp-calculated",
+            "BLOCKED" => "erp-danger",
+            _ => "erp-editable"
+        };
+    }
+
+    private sealed class LookupValue
+    {
+        public string CategoryCode { get; set; } = "";
+        public string ValueCode { get; set; } = "";
+        public string ValueName { get; set; } = "";
+        public int SortOrder { get; set; }
+    }
+
+    private sealed class SalesOrderHeaderRow
+    {
+        public long SalesOrderId { get; set; }
+        public string OrderNumber { get; set; } = "";
+        public string SalesOrderNumber { get; set; } = "";
+        public int? CustomerId { get; set; }
+        public DateTime OrderDate { get; set; }
+        public string Status { get; set; } = "";
+        public string Notes { get; set; } = "";
+        public string CreatedBy { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+        public long? SpreadsheetQuoteId { get; set; }
+        public string QuoteNumber { get; set; } = "";
+        public string ProjectName { get; set; } = "";
+
+        public string DisplayNumber =>
+            !string.IsNullOrWhiteSpace(SalesOrderNumber)
+                ? SalesOrderNumber
+                : OrderNumber;
+    }
+
+    private sealed class SalesOrderLineRow
+    {
+        public long SalesOrderLineId { get; set; }
+        public long SalesOrderId { get; set; }
+        public int LineNo { get; set; }
+        public string ProductName { get; set; } = "";
+        public string Brand { get; set; } = "";
+        public string DesignCode { get; set; } = "";
+        public string DesignName { get; set; } = "";
+        public string ProductType { get; set; } = "";
+        public string Product { get; set; } = "";
+        public string SellUom { get; set; } = "";
+        public string InkType { get; set; } = "";
+        public string Coating { get; set; } = "";
+        public string PrintSurface { get; set; } = "";
+        public bool StrikeOffFlag { get; set; }
+        public bool PartsFlag { get; set; }
+        public decimal WidthIn { get; set; }
+        public decimal HeightIn { get; set; }
+        public decimal Quantity { get; set; }
+        public string SpecialDesignNotes { get; set; } = "";
+        public decimal LineSubtotal { get; set; }
+        public decimal LineTotal { get; set; }
+        public string Department { get; set; } = "";
+        public string PromiseRisk { get; set; } = "";
+        public string ProductionStatus { get; set; } = "READY";
+        public string PrintQueue { get; set; } = "";
+        public string FinishQueue { get; set; } = "";
+        public string ShippingStatus { get; set; } = "PENDING";
+        public bool InventoryReady { get; set; }
+        public DateTime? PromiseDate { get; set; }
+        public bool ScheduleConflict { get; set; }
+
+        public string PreflightStatus { get; set; } = "READY";
+        public string PrintStatus { get; set; } = "PENDING";
+        public string FinishStatus { get; set; } = "PENDING";
+        public string PackStatus { get; set; } = "PENDING";
+        public string ShipStatus { get; set; } = "PENDING";
+
+        public DateTime? ProductionStartedAt { get; set; }
+        public DateTime? ProductionCompletedAt { get; set; }
+
+        public string AssignedDepartment { get; set; } = "";
+        public string AssignedMachine { get; set; } = "";
+        public string AssignedOperator { get; set; } = "";
+    }
+}

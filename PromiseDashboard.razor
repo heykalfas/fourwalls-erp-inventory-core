@@ -1,0 +1,502 @@
+@page "/production/promise-dashboard"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Promise Dashboard</PageTitle>
+
+<style>
+
+    .promise-shell {
+        padding: 22px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .promise-header {
+        background: linear-gradient(135deg,#111827,#7c2d12);
+        color: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+
+    .summary-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+        gap:16px;
+        margin-bottom:22px;
+    }
+
+    .summary-card {
+        background:white;
+        border-radius:14px;
+        padding:18px;
+        box-shadow:0 2px 8px rgba(0,0,0,.08);
+        border-left:7px solid #0d6efd;
+    }
+
+    .summary-label {
+        color:#666;
+        font-size:13px;
+        margin-bottom:8px;
+    }
+
+    .summary-value {
+        font-size:34px;
+        font-weight:800;
+    }
+
+    .promise-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(460px,1fr));
+        gap:18px;
+    }
+
+    .promise-card {
+        background:white;
+        border-radius:16px;
+        padding:20px;
+        box-shadow:0 3px 10px rgba(0,0,0,.08);
+        border-top:8px solid #198754;
+    }
+
+    .risk-warning {
+        border-top-color:#fd7e14;
+        background:#fff8f0;
+    }
+
+    .risk-critical {
+        border-top-color:#dc3545;
+        background:#fff5f5;
+        animation:pulse 2s infinite;
+    }
+
+    @@keyframes pulse {
+        0% { transform:scale(1); }
+        50% { transform:scale(1.01); }
+        100% { transform:scale(1); }
+    }
+
+    .po-title {
+        font-size:30px;
+        font-weight:800;
+    }
+
+    .po-sub {
+        color:#666;
+        margin-top:4px;
+    }
+
+    .metric-grid {
+        display:grid;
+        grid-template-columns:repeat(2,1fr);
+        gap:12px;
+        margin-top:18px;
+    }
+
+    .metric-box {
+        background:#eef2f7;
+        border-radius:12px;
+        padding:12px;
+    }
+
+    .metric-label {
+        font-size:12px;
+        color:#666;
+    }
+
+    .metric-value {
+        font-size:22px;
+        font-weight:800;
+        margin-top:4px;
+    }
+
+    .risk-banner {
+        margin-top:18px;
+        border-radius:12px;
+        padding:14px;
+        text-align:center;
+        font-size:18px;
+        font-weight:800;
+    }
+
+    .risk-normal-banner {
+        background:#d1e7dd;
+        color:#0f5132;
+    }
+
+    .risk-warning-banner {
+        background:#fff3cd;
+        color:#664d03;
+    }
+
+    .risk-critical-banner {
+        background:#f8d7da;
+        color:#842029;
+    }
+
+    .slack-bar-wrap {
+        margin-top:18px;
+        background:#dee2e6;
+        border-radius:999px;
+        overflow:hidden;
+        height:28px;
+    }
+
+    .slack-bar {
+        height:28px;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        color:white;
+        font-weight:800;
+    }
+
+    .slack-good {
+        background:#198754;
+    }
+
+    .slack-warning {
+        background:#fd7e14;
+    }
+
+    .slack-critical {
+        background:#dc3545;
+    }
+
+</style>
+
+<div class="promise-shell">
+
+    <div class="promise-header">
+
+        <div style="font-size:14px; opacity:.85;">
+            APS Promise + Delivery Risk Engine
+        </div>
+
+        <div style="font-size:40px; font-weight:800;">
+            📅 Due-Date Promise Dashboard
+        </div>
+
+        <div style="margin-top:8px;">
+            Delivery commitment forecasting, slack analysis, and customer ship-risk visibility.
+        </div>
+
+        <div style="margin-top:12px; font-size:13px; opacity:.8;">
+            Last Refresh:
+            @LastRefresh.ToString("MM/dd/yyyy")
+            |
+            Auto Refresh:
+            Every @RefreshSeconds seconds
+        </div>
+
+    </div>
+
+    <div style="margin-bottom:18px;">
+        <button @onclick="LoadAsync">
+            Refresh Now
+        </button>
+    </div>
+
+    <div class="summary-grid">
+
+        <div class="summary-card">
+            <div class="summary-label">
+                Production Orders
+            </div>
+
+            <div class="summary-value">
+                @Rows.Count
+            </div>
+        </div>
+
+        <div class="summary-card">
+            <div class="summary-label">
+                Late Risk
+            </div>
+
+            <div class="summary-value">
+                @Rows.Count(x => x.PromiseStatus == "LATE_RISK")
+            </div>
+        </div>
+
+        <div class="summary-card">
+            <div class="summary-label">
+                At Risk
+            </div>
+
+            <div class="summary-value">
+                @Rows.Count(x => x.PromiseStatus == "AT_RISK")
+            </div>
+        </div>
+
+        <div class="summary-card">
+            <div class="summary-label">
+                On Track
+            </div>
+
+            <div class="summary-value">
+                @Rows.Count(x => x.PromiseStatus == "ON_TRACK")
+            </div>
+        </div>
+
+    </div>
+
+    <div class="promise-grid">
+
+        @foreach (var row in Rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.ProductionOrderNumber))
+            .OrderByDescending(x => x.PromiseRiskScore)
+            .ThenBy(x => x.SlackMinutes))
+        {
+            <div class="@GetCardClass(row)">
+
+                <div class="po-title">
+                    @row.ProductionOrderNumber
+                </div>
+
+                <div class="po-sub">
+                    @row.CustomerName
+                </div>
+
+                <div class="metric-grid">
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Requested Ship
+                        </div>
+
+                        <div class="metric-value" style="font-size:18px;">
+                            @(row.RequestedShipDate?.ToString("MM-dd HH:mm") ?? "-")
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Promised Ship
+                        </div>
+
+                        <div class="metric-value" style="font-size:18px;">
+                            @(row.PromisedShipDate?.ToString("MM-dd HH:mm") ?? "-")
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Projected Complete
+                        </div>
+
+                        <div class="metric-value" style="font-size:18px;">
+                            @row.EstimatedCompletionDate.ToString("MM-dd HH:mm")
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Remaining Minutes
+                        </div>
+
+                        <div class="metric-value">
+                            @row.EstimatedRemainingMinutes.ToString("N0")
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Slack Minutes
+                        </div>
+
+                        <div class="metric-value">
+                            @row.SlackMinutes.ToString("N0")
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Risk Score
+                        </div>
+
+                        <div class="metric-value">
+                            @row.PromiseRiskScore
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="slack-bar-wrap">
+
+                    <div class="slack-bar @GetSlackBarClass(row)"
+                         style="width:@GetSlackWidth(row)%">
+
+                        @row.PromiseStatus
+
+                    </div>
+
+                </div>
+
+                <div class="@GetBannerClass(row)">
+
+                    @if (row.PromiseStatus == "LATE_RISK")
+                    {
+                        <span>
+                            🚨 PROJECTED LATE DELIVERY
+                        </span>
+                    }
+                    else if (row.PromiseStatus == "AT_RISK")
+                    {
+                        <span>
+                            ⚠ LOW SLACK REMAINING
+                        </span>
+                    }
+                    else
+                    {
+                        <span>
+                            ✅ DELIVERY ON TRACK
+                        </span>
+                    }
+
+                </div>
+
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<PromiseRow> Rows = new();
+
+    private DateTime LastRefresh = DateTime.Now;
+
+    private int RefreshSeconds = 15;
+
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn =
+            new SqlConnection(
+                Config.GetConnectionString("ERP"));
+
+        var sql = @"
+SELECT *
+FROM dbo.vw_ProductionPromiseEngine
+ORDER BY
+    PromiseRiskScore DESC,
+    SlackMinutes ASC
+";
+
+        var rows =
+            await conn.QueryAsync<PromiseRow>(sql);
+
+        Rows = rows.ToList();
+
+        LastRefresh = DateTime.Now;
+    }
+
+    private string GetCardClass(PromiseRow row)
+    {
+        if (row.PromiseStatus == "LATE_RISK")
+            return "promise-card risk-critical";
+
+        if (row.PromiseStatus == "AT_RISK")
+            return "promise-card risk-warning";
+
+        return "promise-card";
+    }
+
+    private string GetBannerClass(PromiseRow row)
+    {
+        if (row.PromiseStatus == "LATE_RISK")
+            return "risk-banner risk-critical-banner";
+
+        if (row.PromiseStatus == "AT_RISK")
+            return "risk-banner risk-warning-banner";
+
+        return "risk-banner risk-normal-banner";
+    }
+
+    private string GetSlackBarClass(PromiseRow row)
+    {
+        if (row.PromiseStatus == "LATE_RISK")
+            return "slack-critical";
+
+        if (row.PromiseStatus == "AT_RISK")
+            return "slack-warning";
+
+        return "slack-good";
+    }
+
+    private decimal GetSlackWidth(PromiseRow row)
+    {
+        if (row.PromiseStatus == "LATE_RISK")
+            return 100;
+
+        if (row.PromiseStatus == "AT_RISK")
+            return 70;
+
+        return 35;
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class PromiseRow
+    {
+        public long ProductionOrderId { get; set; }
+
+        public string ProductionOrderNumber { get; set; } = "";
+
+        public string CustomerName { get; set; } = "";
+
+        public DateTime? RequestedShipDate { get; set; }
+
+        public DateTime? PromisedShipDate { get; set; }
+
+        public decimal EstimatedRemainingMinutes { get; set; }
+
+        public DateTime EstimatedCompletionDate { get; set; }
+
+        public string CapacityRiskLevel { get; set; } = "";
+
+        public bool IsLateRisk { get; set; }
+
+        public int MinutesUntilPromise { get; set; }
+
+        public int SlackMinutes { get; set; }
+
+        public string PromiseStatus { get; set; } = "";
+
+        public int PromiseRiskScore { get; set; }
+    }
+}

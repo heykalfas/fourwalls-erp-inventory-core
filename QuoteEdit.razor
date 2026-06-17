@@ -1,0 +1,1149 @@
+@page "/quotes/new"
+@page "/quotes/{QuoteId:long}"
+@rendermode InteractiveServer
+@inject IQuoteService QuoteService
+@inject ILookupService LookupService
+@inject ISalesOrderService SalesOrderService
+@inject NavigationManager Nav
+
+<PageTitle>Quote</PageTitle>
+
+@if (Header is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <QuoteHeaderForm Model="Header"
+                     Customers="Customers"
+                     States="States"
+                     Estimators="Estimators"
+                     SalesReps="SalesReps"
+                     OnSave="SaveHeaderAsync"
+                     OnRecalculate="RecalculateAsync"
+                     OnPreviewPdf="PreviewPdf"
+                     OnConvertToSalesOrder="OpenConvertModal" />
+
+    @if (IsQuotePricingLocked)
+    {
+        <div style="background:#e7f1ff; border:1px solid #9ec5fe; color:#084298; padding:10px; margin-bottom:12px; border-radius:6px;">
+            <strong>Pricing Locked:</strong>
+            This quote has been converted to a Sales Order. Pricing, quote lines, quote parts, and recalculation are locked to preserve the frozen commercial record.
+        </div>
+    }
+
+    @if (Header.QuoteId <= 0)
+    {
+        <div style="background:#fff3cd; border:1px solid #ffecb5; padding:10px; margin-bottom:12px;">
+            Save the quote header before adding lines, parts, pricing, or documents.
+        </div>
+    }
+    else
+    {
+        <hr />
+
+        <nav style="margin-bottom:12px;">
+            <button @onclick="ShowLines">Lines</button>
+            <button @onclick="ShowParts">Parts</button>
+            <button @onclick="ShowPricing">Pricing</button>
+            <button @onclick="ShowDocuments">Documents</button>
+        </nav>
+
+        @if (ActiveTab == "lines")
+        {
+            <QuoteLinesGrid Items="Lines"
+                            IsPricingLocked="IsQuotePricingLocked"
+                            OnAdd="AddLine"
+                            OnEdit="EditLine"
+                            OnDelete="DeleteLineAsync"
+                            OnResequence="ResequenceLinesAsync" />
+
+            @if (EditingLine is not null)
+            {
+                <div style="position:fixed; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; z-index:1000;">
+                    <div style="background:white; width:1120px; max-width:96vw; max-height:92vh; overflow:auto; padding:22px; border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.25);">
+                        <h4>@(EditingLine.QuoteLineId == 0 ? "Add Quote Line" : "Edit Quote Line")</h4>
+
+                        @if (IsQuotePricingLocked)
+                        {
+                            <div style="background:#e7f1ff; border:1px solid #9ec5fe; color:#084298; padding:10px; margin-bottom:14px;">
+                                This quote is pricing locked. Line pricing fields cannot be changed.
+                            </div>
+                        }
+                        else
+                        {
+                            <div style="background:#eef6ff; border:1px solid #b6d4fe; padding:10px; margin-bottom:14px;">
+                                Start typing a design SKU or name. Defaults come from the imported design list and remain editable through valid dropdowns.
+                            </div>
+                        }
+
+                        <fieldset style="border:1px solid #ddd; padding:16px; margin-bottom:16px; border-radius:6px;">
+                            <legend style="font-size:18px; font-weight:600; padding:0 8px;">Quote Line Entry</legend>
+
+                            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+                                <div>
+                                    <label><strong>Brand *</strong></label><br />
+                                    <select value="@SelectedBrandOptionId" @onchange="OnBrandChanged" style="width:100%;">
+                                        <option value="">-- Select brand --</option>
+                                        @foreach (var option in BrandOptions)
+                                        {
+                                            <option value="@option.BrandOptionId">@option.BrandName</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label><strong>Design *</strong></label><br />
+                                    <input list="design-list"
+                                           value="@DesignSearchText"
+                                           @onchange="OnDesignTextChanged"
+                                           placeholder="Start typing SKU, pattern, or color..."
+                                           style="width:100%;" />
+                                    <datalist id="design-list">
+                                        @foreach (var option in DesignOptions)
+                                        {
+                                            <option value="@option.DisplayName"></option>
+                                        }
+                                    </datalist>
+                                </div>
+
+                                <div>
+                                    <label><strong>Product Type *</strong></label><br />
+                                    <select value="@SelectedProductTypeOptionId" @onchange="OnProductTypeChanged" style="width:100%;">
+                                        <option value="">-- Select product type --</option>
+                                        @foreach (var option in ProductTypeOptions)
+                                        {
+                                            <option value="@option.ProductTypeOptionId">@option.ProductTypeName</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label><strong>Product / Substrate *</strong></label><br />
+                                    <select value="@SelectedSubstrateOptionId" @onchange="OnSubstrateChanged" style="width:100%;">
+                                        <option value="">-- Select product --</option>
+                                        @foreach (var option in SubstrateOptions)
+                                        {
+                                            <option value="@option.SubstrateOptionId">@option.SubstrateName</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label><strong>Sell UOM *</strong></label><br />
+                                    <select value="@SelectedSellUom" @onchange="OnSellUomChanged" style="width:100%;">
+                                        <option value="">-- Select UOM --</option>
+                                        @foreach (var option in SellUomOptions)
+                                        {
+                                            <option value="@option.SellUomName">@option.SellUomName</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label><strong>Ink Type *</strong></label><br />
+                                    <select value="@SelectedInkType" @onchange="OnInkTypeChanged" style="width:100%;">
+                                        <option value="">-- Select ink --</option>
+                                        @foreach (var option in InkTypeOptions)
+                                        {
+                                            <option value="@option.InkTypeName">@option.InkTypeName</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label><strong>Coating *</strong></label><br />
+                                    <select value="@SelectedCoating" @onchange="OnCoatingChanged" style="width:100%;">
+                                        <option value="">-- Select coating --</option>
+                                        @foreach (var option in CoatingOptions)
+                                        {
+                                            <option value="@option.CoatingName">@option.CoatingName</option>
+                                        }
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label><strong>Print Surface *</strong></label><br />
+                                    <select value="@EditingLine.PrintSurface" @onchange="OnPrintSurfaceChanged" style="width:100%;">
+                                        <option value="">-- Select print surface --</option>
+                                        @foreach (var option in PrintSurfaceOptions)
+                                        {
+                                            <option value="@option.PrintSurfaceName">@option.PrintSurfaceName</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset style="border:1px solid #ddd; padding:16px; margin-bottom:16px; border-radius:6px;">
+                            <legend style="font-size:18px; font-weight:600; padding:0 8px;">Resolved ERP Item</legend>
+
+                            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+                                <div>
+                                    <label>Resolved Sell Name</label><br />
+                                    <input @bind="EditingLine.ProductName" readonly style="width:100%; background:#f8f9fa;" />
+                                </div>
+
+                                <div>
+                                    <label>Resolved Inventory Product / Alias</label><br />
+                                    <input @bind="EditingLine.Product" readonly style="width:100%; background:#f8f9fa;" />
+                                </div>
+
+                                <div>
+                                    <label>Resolved SKU / Item Code</label><br />
+                                    <input value="@EditingLine.ItemCode" readonly style="width:100%; background:#f8f9fa;" />
+                                </div>
+
+                                <div>
+                                    <label>Resolved Brand</label><br />
+                                    <input @bind="EditingLine.Brand" readonly style="width:100%; background:#f8f9fa;" />
+                                </div>
+
+                                <div>
+                                    <label>Resolved Product Type</label><br />
+                                    <input @bind="EditingLine.ProductType" readonly style="width:100%; background:#f8f9fa;" />
+                                </div>
+
+                                <div>
+                                    <label>Inventory Link</label><br />
+                                    <input value="@GetInventoryLinkDisplay()" readonly style="width:100%; background:#f8f9fa;" />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset style="border:1px solid #ddd; padding:16px; margin-bottom:16px; border-radius:6px;">
+                            <legend style="font-size:18px; font-weight:600; padding:0 8px;">Pricing & Dimensions</legend>
+
+                            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+                                <div>
+                                    <label>Width In</label><br />
+                                    <input @bind="EditingLine.WidthIn" @bind:after="RecalculateEditingLineSqFt" style="width:100%;" />
+                                </div>
+
+                                <div>
+                                    <label>Height In</label><br />
+                                    <input @bind="EditingLine.HeightIn" @bind:after="RecalculateEditingLineSqFt" style="width:100%;" />
+                                </div>
+
+                                <div>
+                                    <label>Quantity</label><br />
+                                    <input @bind="EditingLine.Quantity" @bind:after="RecalculateEditingLineSqFt" style="width:100%;" />
+                                </div>
+
+                                <div>
+                                    <label>SqFt</label><br />
+                                    <input value="@FormatDecimal2(EditingLine.SqFt)" readonly style="width:100%; background:#f8f9fa;" />
+                                </div>
+
+                                <div>
+                                    <label>Art Fee</label><br />
+                                    <input @bind="EditingLine.ArtFee" style="width:100%;" />
+                                </div>
+
+                                <div>
+                                    <label>Purchased Art Cost</label><br />
+                                    <input @bind="EditingLine.PurchasedArtCost" style="width:100%;" />
+                                </div>
+
+                                <div style="grid-column:span 3;">
+                                    <label>Special Design Notes</label><br />
+                                    <input @bind="EditingLine.SpecialDesignNotes" style="width:100%;" />
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:18px;">
+                            <button @onclick="SaveCurrentLineAsync" disabled="@IsQuotePricingLocked">Save Line</button>
+                            <button @onclick="CancelLineEdit">Cancel</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        else if (ActiveTab == "parts")
+        {
+            <QuotePartsGrid Items="Parts"
+                            OnAdd="AddPart"
+                            OnEdit="EditPart"
+                            OnDelete="DeletePartAsync"
+                            OnResequence="ResequencePartsAsync" />
+
+            @if (EditingPart is not null)
+            {
+                <QuotePartEditModal Model="EditingPart"
+                                    Lines="Lines"
+                                    OnSave="SavePartFromModalAsync"
+                                    OnCancel="CancelPartEdit" />
+            }
+        }
+        else if (ActiveTab == "pricing")
+        {
+            <QuotePricingPanel Items="PricingLines"
+                               Header="Header"
+                               OnRecalculate="RecalculateAsync"
+                               OnPreviewPdf="PreviewPdf" />
+        }
+        else if (ActiveTab == "documents")
+        {
+            <QuoteDocumentsPanel QuoteId="Header.QuoteId" />
+        }
+    }
+}
+
+@code {
+    [Parameter] public long? QuoteId { get; set; }
+
+    private QuoteHeaderDto? Header;
+
+    private bool IsQuotePricingLocked => Header?.PricingLocked == true;
+
+    private List<QuoteLineDto> Lines = new();
+    private List<QuoteLinePartDto> Parts = new();
+    private List<QuotePricingLineDto> PricingLines = new();
+
+    private List<CustomerOptionDto> Customers = new();
+    private List<StateOptionDto> States = new();
+    private List<EstimatorOptionDto> Estimators = new();
+    private List<SalesRepOptionDto> SalesReps = new();
+
+    private List<QuoteInventoryOptionDto> InventoryOptions = new();
+
+    private List<QuoteConfigBrandOptionDto> BrandOptions = new();
+    private List<QuoteConfigDesignOptionDto> DesignOptions = new();
+    private List<QuoteConfigProductTypeOptionDto> ProductTypeOptions = new();
+    private List<QuoteConfigSubstrateOptionDto> SubstrateOptions = new();
+    private List<QuoteConfigSellUomOptionDto> SellUomOptions = new();
+    private List<QuoteConfigInkTypeOptionDto> InkTypeOptions = new();
+    private List<QuoteConfigCoatingOptionDto> CoatingOptions = new();
+    private List<QuoteConfigPrintSurfaceOptionDto> PrintSurfaceOptions = new();
+
+    private int? SelectedBrandOptionId;
+    private int? SelectedDesignOptionId;
+    private int? SelectedProductTypeOptionId;
+    private int? SelectedSubstrateOptionId;
+
+    private string? SelectedSubstrate;
+    private string? SelectedSellUom;
+    private string? SelectedInkType;
+    private string? SelectedCoating;
+    private string? DesignSearchText;
+
+    private bool IsSavingQuoteHeader;
+
+    private string ActiveTab = "lines";
+
+    private QuoteLineDto? EditingLine;
+    private QuoteLinePartDto? EditingPart;
+
+    private ConvertQuoteToSalesOrderRequest ConvertRequest = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Customers = await LookupService.GetCustomersAsync();
+        States = await LookupService.GetStatesAsync();
+        Estimators = await LookupService.GetEstimatorsAsync();
+        SalesReps = await LookupService.GetSalesRepsAsync();
+
+        InventoryOptions = await QuoteService.GetQuoteInventoryOptionsAsync();
+
+        if (QuoteId.HasValue)
+        {
+            await LoadQuoteAsync(QuoteId.Value);
+            await LoadQuoteConfigAsync();
+        }
+        else
+        {
+            Header = new QuoteHeaderDto
+            {
+                QuoteDate = DateTime.Today,
+                Status = "DRAFT",
+                Subtotal = 0,
+                TaxTotal = 0,
+                GrandTotal = 0
+            };
+
+            Lines = new();
+            Parts = new();
+            PricingLines = new();
+
+            await LoadQuoteConfigAsync();
+        }
+    }
+
+    private async Task LoadQuoteAsync(long quoteId)
+    {
+        Header = await QuoteService.GetQuoteHeaderAsync(quoteId);
+
+        if (Header is null)
+        {
+            Header = new QuoteHeaderDto
+            {
+                QuoteDate = DateTime.Today,
+                Status = "DRAFT",
+                Subtotal = 0,
+                TaxTotal = 0,
+                GrandTotal = 0
+            };
+
+            return;
+        }
+
+        Header.Subtotal ??= 0;
+        Header.TaxTotal ??= 0;
+        Header.GrandTotal ??= 0;
+
+        Lines = await QuoteService.GetQuoteLinesAsync(quoteId);
+        Parts = await QuoteService.GetQuoteLinePartsAsync(quoteId);
+        PricingLines = await QuoteService.GetQuotePricingLinesAsync(quoteId);
+    }
+
+    private async Task LoadQuoteConfigAsync()
+    {
+        ProductTypeOptions = await QuoteService.GetQuoteConfigProductTypesAsync();
+
+        if (Header is not null && Header.CustomerId > 0)
+        {
+            BrandOptions = await QuoteService.GetQuoteConfigBrandsForCustomerAsync(Header.CustomerId);
+        }
+        else
+        {
+            BrandOptions = new();
+        }
+    }
+
+    private void ShowLines() => ActiveTab = "lines";
+    private void ShowParts() => ActiveTab = "parts";
+    private void ShowPricing() => ActiveTab = "pricing";
+    private void ShowDocuments() => ActiveTab = "documents";
+
+    private async Task SaveHeaderAsync()
+    {
+        if (Header is null)
+            return;
+
+        if (IsSavingQuoteHeader)
+            return;
+
+        IsSavingQuoteHeader = true;
+
+        try
+        {
+            var wasNewQuote = Header.QuoteId <= 0;
+
+            Header.QuoteId = await QuoteService.UpsertQuoteHeaderAsync(Header);
+
+            await QuoteService.RecalcQuoteTotalsAsync(Header.QuoteId, null, "blazor-ui");
+
+            await LoadQuoteAsync(Header.QuoteId);
+            await LoadQuoteConfigAsync();
+
+            if (wasNewQuote)
+            {
+                Nav.NavigateTo($"/quotes/{Header.QuoteId}", false);
+            }
+        }
+        finally
+        {
+            IsSavingQuoteHeader = false;
+        }
+    }
+
+    private async Task RecalculateAsync()
+    {
+        if (Header is null || Header.QuoteId <= 0) return;
+
+        if (IsQuotePricingLocked)
+            return;
+
+        await QuoteService.RecalcQuoteTotalsAsync(Header.QuoteId, null, "blazor-ui");
+        await LoadQuoteAsync(Header.QuoteId);
+        await LoadQuoteConfigAsync();
+    }
+
+    private void PreviewPdf()
+    {
+        if (Header is null || Header.QuoteId <= 0) return;
+
+        Nav.NavigateTo($"/quotes/{Header.QuoteId}/pdf-preview");
+    }
+
+    private Task OpenConvertModal()
+    {
+        if (Header is null || Header.QuoteId <= 0)
+            return Task.CompletedTask;
+
+        ConvertRequest = new ConvertQuoteToSalesOrderRequest
+        {
+            QuoteId = Header.QuoteId,
+            CustomerPODate = DateTime.Today,
+            RequestedShipDate = DateTime.Today.AddDays(7)
+        };
+
+        return Task.CompletedTask;
+    }
+
+    private Task AddLine()
+    {
+        if (Header is null || Header.QuoteId <= 0) return Task.CompletedTask;
+
+        if (IsQuotePricingLocked)
+            return Task.CompletedTask;
+
+        EditingLine = new QuoteLineDto
+        {
+            QuoteId = Header.QuoteId,
+            Quantity = 1,
+            SellUom = ""
+        };
+
+        ResetLineConfigurator();
+
+        ActiveTab = "lines";
+        StateHasChanged();
+
+        return Task.CompletedTask;
+    }
+
+    private async Task EditLine(QuoteLineDto line)
+    {
+        if (IsQuotePricingLocked)
+            return;
+
+        EditingLine = new QuoteLineDto
+        {
+            QuoteLineId = line.QuoteLineId,
+            QuoteId = line.QuoteId,
+            LineNo = line.LineNo,
+            ItemId = line.ItemId,
+            InventoryItemId = line.InventoryItemId,
+            ItemCode = line.ItemCode,
+            ProductName = line.ProductName,
+            Brand = line.Brand,
+            DesignCode = line.DesignCode,
+            DesignName = line.DesignName,
+            ProductType = line.ProductType,
+            Product = line.Product,
+            SellUom = line.SellUom,
+            InkType = line.InkType,
+            Coating = line.Coating,
+            PrintSurface = line.PrintSurface,
+            StrikeOffFlag = line.StrikeOffFlag,
+            PartsFlag = line.PartsFlag,
+            WidthIn = line.WidthIn,
+            HeightIn = line.HeightIn,
+            Quantity = line.Quantity,
+            SqFt = line.SqFt,
+            UnitPrice = line.UnitPrice,
+            ArtFee = line.ArtFee,
+            BillableDesignHours = line.BillableDesignHours,
+            PurchasedArtCost = line.PurchasedArtCost,
+            SpecialDesignNotes = line.SpecialDesignNotes,
+            LineSubtotal = line.LineSubtotal,
+            LineTotal = line.LineTotal
+        };
+
+        ResetLineConfigurator();
+
+        if (!string.IsNullOrWhiteSpace(line.Brand))
+        {
+            var brand = BrandOptions.FirstOrDefault(x =>
+                string.Equals(x.BrandName, line.Brand, StringComparison.OrdinalIgnoreCase));
+
+            if (brand is not null)
+            {
+                SelectedBrandOptionId = brand.BrandOptionId;
+                DesignOptions = await QuoteService.GetQuoteConfigDesignsForBrandAsync(brand.BrandOptionId);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(line.Product))
+        {
+            SelectedSubstrate = line.Product;
+            SellUomOptions = await QuoteService.GetQuoteConfigSellUomsForSubstrateAsync(line.Product);
+        }
+
+        if (!string.IsNullOrWhiteSpace(line.Product) && !string.IsNullOrWhiteSpace(line.SellUom))
+        {
+            SelectedSellUom = line.SellUom;
+            InkTypeOptions = await QuoteService.GetQuoteConfigInkTypesAsync(line.Product, line.SellUom);
+        }
+
+        if (!string.IsNullOrWhiteSpace(line.Product) && !string.IsNullOrWhiteSpace(line.SellUom) && !string.IsNullOrWhiteSpace(line.InkType))
+        {
+            SelectedInkType = line.InkType;
+            CoatingOptions = await QuoteService.GetQuoteConfigCoatingsAsync(line.Product, line.SellUom, line.InkType);
+        }
+
+        if (!string.IsNullOrWhiteSpace(line.Product) && !string.IsNullOrWhiteSpace(line.SellUom) && !string.IsNullOrWhiteSpace(line.InkType) && !string.IsNullOrWhiteSpace(line.Coating))
+        {
+            SelectedCoating = line.Coating;
+            await LoadPrintSurfacesAsync();
+        }
+
+        ActiveTab = "lines";
+        StateHasChanged();
+    }
+
+    private void ResetLineConfigurator()
+    {
+        SelectedBrandOptionId = null;
+        SelectedDesignOptionId = null;
+        SelectedProductTypeOptionId = null;
+        SelectedSubstrateOptionId = null;
+
+        SelectedSubstrate = null;
+        SelectedSellUom = null;
+        SelectedInkType = null;
+        SelectedCoating = null;
+        DesignSearchText = null;
+
+        DesignOptions = new();
+        SubstrateOptions = new();
+        SellUomOptions = new();
+        InkTypeOptions = new();
+        CoatingOptions = new();
+        PrintSurfaceOptions = new();
+    }
+
+    private async Task OnBrandChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var id))
+        {
+            SelectedBrandOptionId = null;
+            DesignOptions = new();
+            return;
+        }
+
+        SelectedBrandOptionId = id;
+        DesignOptions = await QuoteService.GetQuoteConfigDesignsForBrandAsync(id);
+
+        SelectedDesignOptionId = null;
+        DesignSearchText = null;
+        ClearProductSelections();
+    }
+
+    private async Task OnDesignTextChanged(ChangeEventArgs e)
+    {
+        DesignSearchText = e.Value?.ToString();
+
+        if (string.IsNullOrWhiteSpace(DesignSearchText))
+        {
+            SelectedDesignOptionId = null;
+            return;
+        }
+
+        var selected = DesignOptions.FirstOrDefault(x =>
+                string.Equals(x.DisplayName, DesignSearchText, StringComparison.OrdinalIgnoreCase))
+            ?? DesignOptions.FirstOrDefault(x =>
+                !string.IsNullOrWhiteSpace(x.DesignCode)
+                && DesignSearchText.StartsWith(x.DesignCode, StringComparison.OrdinalIgnoreCase));
+
+        if (selected is null)
+            return;
+
+        SelectedDesignOptionId = selected.DesignOptionId;
+        DesignSearchText = selected.DisplayName;
+
+        if (EditingLine is not null)
+        {
+            EditingLine.DesignCode = selected.DesignCode;
+            EditingLine.DesignName = selected.DesignName;
+        }
+
+        await ApplyDesignDefaultsAsync();
+    }
+
+    private async Task ApplyDesignDefaultsAsync()
+    {
+        if (Header is null || EditingLine is null || !SelectedDesignOptionId.HasValue)
+            return;
+
+        var defaults = await QuoteService.GetQuoteConfigDefaultsAsync(
+            Header.CustomerId,
+            SelectedBrandOptionId,
+            SelectedDesignOptionId,
+            null,
+            null,
+            null,
+            null,
+            null);
+
+        if (defaults is null)
+            return;
+
+        EditingLine.Brand = defaults.Brand ?? defaults.BrandName;
+        EditingLine.DesignCode = defaults.DesignCode;
+        EditingLine.DesignName = defaults.DesignName;
+        EditingLine.ProductType = defaults.ProductType ?? defaults.ProductTypeName;
+        EditingLine.Product = defaults.Product ?? defaults.SubstrateName;
+        EditingLine.ProductName = defaults.ProductName ?? defaults.Product ?? defaults.SubstrateName;
+        EditingLine.SellUom = defaults.SellUom;
+        EditingLine.InkType = defaults.InkType;
+        EditingLine.Coating = defaults.Coating;
+        EditingLine.PrintSurface = defaults.PrintSurface;
+        EditingLine.ItemId = defaults.ItemId;
+        EditingLine.InventoryItemId = defaults.InventoryItemId;
+
+        var productType = ProductTypeOptions.FirstOrDefault(x =>
+            string.Equals(x.ProductTypeName, EditingLine.ProductType, StringComparison.OrdinalIgnoreCase));
+
+        if (productType is not null)
+        {
+            SelectedProductTypeOptionId = productType.ProductTypeOptionId;
+            SubstrateOptions = await QuoteService.GetQuoteConfigSubstratesForProductTypeAsync(productType.ProductTypeOptionId);
+        }
+
+        SelectedSubstrate = EditingLine.Product;
+
+        var substrate = SubstrateOptions.FirstOrDefault(x =>
+            string.Equals(x.SubstrateName, EditingLine.Product, StringComparison.OrdinalIgnoreCase));
+
+        if (substrate is not null)
+        {
+            SelectedSubstrateOptionId = substrate.SubstrateOptionId;
+            EditingLine.ItemCode = substrate.ItemCode;
+            SellUomOptions = await QuoteService.GetQuoteConfigSellUomsForSubstrateAsync(substrate.SubstrateName ?? "");
+        }
+        else if (!string.IsNullOrWhiteSpace(SelectedSubstrate))
+        {
+            SellUomOptions = await QuoteService.GetQuoteConfigSellUomsForSubstrateAsync(SelectedSubstrate);
+        }
+
+        SelectedSellUom = EditingLine.SellUom;
+
+        if (!string.IsNullOrWhiteSpace(SelectedSubstrate) && !string.IsNullOrWhiteSpace(SelectedSellUom))
+        {
+            InkTypeOptions = await QuoteService.GetQuoteConfigInkTypesAsync(SelectedSubstrate, SelectedSellUom);
+        }
+
+        SelectedInkType = EditingLine.InkType;
+
+        if (!string.IsNullOrWhiteSpace(SelectedSubstrate)
+            && !string.IsNullOrWhiteSpace(SelectedSellUom)
+            && !string.IsNullOrWhiteSpace(SelectedInkType))
+        {
+            CoatingOptions = await QuoteService.GetQuoteConfigCoatingsAsync(
+                SelectedSubstrate,
+                SelectedSellUom,
+                SelectedInkType);
+        }
+
+        SelectedCoating = EditingLine.Coating;
+
+        await LoadPrintSurfacesAsync();
+
+        SetItemCodeFromInventoryOptions();
+
+        RecalculateEditingLineSqFt();
+        StateHasChanged();
+    }
+
+    private async Task OnProductTypeChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var id))
+        {
+            SelectedProductTypeOptionId = null;
+            SubstrateOptions = new();
+            return;
+        }
+
+        SelectedProductTypeOptionId = id;
+
+        var selected = ProductTypeOptions.FirstOrDefault(x => x.ProductTypeOptionId == id);
+
+        if (EditingLine is not null && selected is not null)
+        {
+            EditingLine.ProductType = selected.ProductTypeName;
+        }
+
+        SubstrateOptions = await QuoteService.GetQuoteConfigSubstratesForProductTypeAsync(id);
+
+        SelectedSubstrateOptionId = null;
+        SelectedSubstrate = null;
+        SelectedSellUom = null;
+        SelectedInkType = null;
+        SelectedCoating = null;
+
+        SellUomOptions = new();
+        InkTypeOptions = new();
+        CoatingOptions = new();
+        PrintSurfaceOptions = new();
+    }
+
+    private async Task OnSubstrateChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var id))
+        {
+            SelectedSubstrateOptionId = null;
+            SelectedSubstrate = null;
+            return;
+        }
+
+        SelectedSubstrateOptionId = id;
+
+        var selected = SubstrateOptions.FirstOrDefault(x => x.SubstrateOptionId == id);
+
+        if (selected is null || string.IsNullOrWhiteSpace(selected.SubstrateName))
+            return;
+
+        SelectedSubstrate = selected.SubstrateName;
+
+        if (EditingLine is not null)
+        {
+            EditingLine.Product = selected.SubstrateName;
+            EditingLine.ProductName = selected.SubstrateName;
+            EditingLine.InventoryItemId = selected.InventoryItemId;
+            EditingLine.ItemCode = selected.ItemCode;
+        }
+
+        SellUomOptions = await QuoteService.GetQuoteConfigSellUomsForSubstrateAsync(SelectedSubstrate);
+
+        SelectedSellUom = null;
+        SelectedInkType = null;
+        SelectedCoating = null;
+
+        InkTypeOptions = new();
+        CoatingOptions = new();
+        PrintSurfaceOptions = new();
+
+        if (SellUomOptions.Count == 1)
+        {
+            SelectedSellUom = SellUomOptions[0].SellUomName;
+
+            if (EditingLine is not null)
+                EditingLine.SellUom = SelectedSellUom;
+
+            InkTypeOptions = await QuoteService.GetQuoteConfigInkTypesAsync(SelectedSubstrate, SelectedSellUom);
+        }
+    }
+
+    private async Task OnSellUomChanged(ChangeEventArgs e)
+    {
+        SelectedSellUom = e.Value?.ToString();
+
+        if (EditingLine is not null)
+        {
+            EditingLine.SellUom = SelectedSellUom;
+        }
+
+        SelectedInkType = null;
+        SelectedCoating = null;
+        InkTypeOptions = new();
+        CoatingOptions = new();
+        PrintSurfaceOptions = new();
+
+        if (string.IsNullOrWhiteSpace(SelectedSubstrate) || string.IsNullOrWhiteSpace(SelectedSellUom))
+            return;
+
+        InkTypeOptions = await QuoteService.GetQuoteConfigInkTypesAsync(SelectedSubstrate, SelectedSellUom);
+
+        if (InkTypeOptions.Count == 1)
+        {
+            SelectedInkType = InkTypeOptions[0].InkTypeName;
+
+            if (EditingLine is not null)
+                EditingLine.InkType = SelectedInkType;
+
+            CoatingOptions = await QuoteService.GetQuoteConfigCoatingsAsync(SelectedSubstrate, SelectedSellUom, SelectedInkType);
+        }
+    }
+
+    private async Task OnInkTypeChanged(ChangeEventArgs e)
+    {
+        SelectedInkType = e.Value?.ToString();
+
+        if (EditingLine is not null)
+        {
+            EditingLine.InkType = SelectedInkType;
+        }
+
+        SelectedCoating = null;
+        CoatingOptions = new();
+        PrintSurfaceOptions = new();
+
+        if (string.IsNullOrWhiteSpace(SelectedSubstrate)
+            || string.IsNullOrWhiteSpace(SelectedSellUom)
+            || string.IsNullOrWhiteSpace(SelectedInkType))
+            return;
+
+        CoatingOptions = await QuoteService.GetQuoteConfigCoatingsAsync(
+            SelectedSubstrate,
+            SelectedSellUom,
+            SelectedInkType);
+
+        if (CoatingOptions.Count == 1)
+        {
+            SelectedCoating = CoatingOptions[0].CoatingName;
+
+            if (EditingLine is not null)
+                EditingLine.Coating = SelectedCoating;
+
+            await LoadPrintSurfacesAsync();
+        }
+    }
+
+    private async Task OnCoatingChanged(ChangeEventArgs e)
+    {
+        SelectedCoating = e.Value?.ToString();
+
+        if (EditingLine is not null)
+        {
+            EditingLine.Coating = SelectedCoating;
+        }
+
+        await LoadPrintSurfacesAsync();
+
+        RecalculateEditingLineSqFt();
+    }
+
+    private async Task OnPrintSurfaceChanged(ChangeEventArgs e)
+    {
+        if (EditingLine is not null)
+        {
+            EditingLine.PrintSurface = e.Value?.ToString();
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private async Task LoadPrintSurfacesAsync()
+    {
+        PrintSurfaceOptions = new();
+
+        if (EditingLine is null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(SelectedSubstrate)
+            || string.IsNullOrWhiteSpace(SelectedSellUom)
+            || string.IsNullOrWhiteSpace(SelectedInkType)
+            || string.IsNullOrWhiteSpace(SelectedCoating))
+            return;
+
+        PrintSurfaceOptions = await QuoteService.GetQuoteConfigPrintSurfacesAsync(
+            SelectedSubstrate,
+            SelectedSellUom,
+            SelectedInkType,
+            SelectedCoating);
+
+        if (PrintSurfaceOptions.Count == 1)
+        {
+            EditingLine.PrintSurface = PrintSurfaceOptions[0].PrintSurfaceName;
+        }
+        else if (string.IsNullOrWhiteSpace(EditingLine.PrintSurface)
+                 && PrintSurfaceOptions.Any(x => string.Equals(x.PrintSurfaceName, "First", StringComparison.OrdinalIgnoreCase)))
+        {
+            EditingLine.PrintSurface = "First";
+        }
+    }
+
+    private void ClearProductSelections()
+    {
+        SelectedSubstrateOptionId = null;
+        SelectedSubstrate = null;
+        SelectedSellUom = null;
+        SelectedInkType = null;
+        SelectedCoating = null;
+
+        SubstrateOptions = new();
+        SellUomOptions = new();
+        InkTypeOptions = new();
+        CoatingOptions = new();
+        PrintSurfaceOptions = new();
+    }
+
+    private async Task SaveCurrentLineAsync()
+    {
+        if (Header is null || Header.QuoteId <= 0 || EditingLine is null)
+            return;
+
+        if (IsQuotePricingLocked)
+            return;
+
+        EditingLine.QuoteId = Header.QuoteId;
+        EditingLine.Product = SelectedSubstrate ?? EditingLine.Product;
+        EditingLine.SellUom = SelectedSellUom ?? EditingLine.SellUom;
+        EditingLine.InkType = SelectedInkType ?? EditingLine.InkType;
+        EditingLine.Coating = SelectedCoating ?? EditingLine.Coating;
+
+        RecalculateEditingLineSqFt();
+
+        await QuoteService.UpsertQuoteLineAsync(EditingLine, "blazor-ui");
+        await QuoteService.RecalcQuoteTotalsAsync(Header.QuoteId, null, "blazor-ui");
+
+        EditingLine = null;
+        ResetLineConfigurator();
+
+        await LoadQuoteAsync(Header.QuoteId);
+        await LoadQuoteConfigAsync();
+    }
+
+    private Task CancelLineEdit()
+    {
+        EditingLine = null;
+        ResetLineConfigurator();
+        return Task.CompletedTask;
+    }
+
+    private async Task DeleteLineAsync(long quoteLineId)
+    {
+        if (Header is null || Header.QuoteId <= 0) return;
+
+        if (IsQuotePricingLocked)
+            return;
+
+        await QuoteService.DeleteQuoteLineAsync(quoteLineId, "blazor-ui");
+        await QuoteService.RecalcQuoteTotalsAsync(Header.QuoteId, null, "blazor-ui");
+        await LoadQuoteAsync(Header.QuoteId);
+        await LoadQuoteConfigAsync();
+    }
+
+    private async Task ResequenceLinesAsync()
+    {
+        if (Header is null || Header.QuoteId <= 0) return;
+
+        if (IsQuotePricingLocked)
+            return;
+
+        await QuoteService.ReSequenceQuoteLinesAsync(Header.QuoteId, "blazor-ui");
+        await LoadQuoteAsync(Header.QuoteId);
+        await LoadQuoteConfigAsync();
+    }
+
+    private Task AddPart()
+    {
+        if (Header is null || Header.QuoteId <= 0) return Task.CompletedTask;
+
+        if (IsQuotePricingLocked)
+            return Task.CompletedTask;
+
+        EditingPart = new QuoteLinePartDto
+        {
+            QuoteId = Header.QuoteId,
+            QuoteLineId = Lines.FirstOrDefault()?.QuoteLineId ?? 0,
+            PartQuantity = 1
+        };
+
+        ActiveTab = "parts";
+        StateHasChanged();
+
+        return Task.CompletedTask;
+    }
+
+    private Task EditPart(QuoteLinePartDto part)
+    {
+        if (IsQuotePricingLocked)
+            return Task.CompletedTask;
+
+        EditingPart = part;
+        ActiveTab = "parts";
+        StateHasChanged();
+
+        return Task.CompletedTask;
+    }
+
+    private async Task SavePartFromModalAsync(QuoteLinePartDto model)
+    {
+        if (Header is null || Header.QuoteId <= 0) return;
+
+        if (IsQuotePricingLocked)
+            return;
+
+        await QuoteService.UpsertQuoteLinePartAsync(model);
+
+        EditingPart = null;
+        await LoadQuoteAsync(Header.QuoteId);
+        await LoadQuoteConfigAsync();
+    }
+
+    private Task CancelPartEdit()
+    {
+        EditingPart = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task DeletePartAsync(long quoteLinePartId)
+    {
+        if (Header is null || Header.QuoteId <= 0) return;
+
+        if (IsQuotePricingLocked)
+            return;
+
+        await QuoteService.DeleteQuoteLinePartAsync(quoteLinePartId, "blazor-ui");
+        await LoadQuoteAsync(Header.QuoteId);
+        await LoadQuoteConfigAsync();
+    }
+
+    private async Task ResequencePartsAsync()
+    {
+        if (Header is null || Header.QuoteId <= 0) return;
+
+        if (IsQuotePricingLocked)
+            return;
+
+        foreach (var line in Lines)
+        {
+            await QuoteService.ReSequenceQuoteLinePartsAsync(line.QuoteLineId, "blazor-ui");
+        }
+
+        await LoadQuoteAsync(Header.QuoteId);
+        await LoadQuoteConfigAsync();
+    }
+
+    private void RecalculateEditingLineSqFt()
+    {
+        if (EditingLine is null) return;
+
+        var width = EditingLine.WidthIn ?? 0;
+        var height = EditingLine.HeightIn ?? 0;
+        var qty = EditingLine.Quantity ?? 0;
+
+        if (width > 0 && height > 0 && qty > 0)
+        {
+            EditingLine.SqFt = Math.Round((width * height / 144m) * qty, 2);
+        }
+        else
+        {
+            EditingLine.SqFt = null;
+        }
+    }
+
+    private void SetItemCodeFromInventoryOptions()
+    {
+        if (EditingLine is null)
+            return;
+
+        if (!string.IsNullOrWhiteSpace(EditingLine.ItemCode))
+            return;
+
+        var match = InventoryOptions.FirstOrDefault(x =>
+            EditingLine.InventoryItemId.HasValue
+            && x.InventoryItemId == EditingLine.InventoryItemId.Value);
+
+        if (match is not null)
+        {
+            EditingLine.ItemCode = match.ItemCode;
+            EditingLine.ItemId = match.ItemId;
+        }
+    }
+
+    private string GetInventoryLinkDisplay()
+    {
+        if (EditingLine is null)
+            return "";
+
+        var parts = new List<string>();
+
+        if (EditingLine.ItemId.HasValue)
+            parts.Add($"ItemId: {EditingLine.ItemId.Value}");
+
+        if (EditingLine.InventoryItemId.HasValue)
+            parts.Add($"InventoryItemId: {EditingLine.InventoryItemId.Value}");
+
+        return string.Join(" | ", parts);
+    }
+
+    private string FormatDecimal2(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N2") : "0.00";
+    }
+}

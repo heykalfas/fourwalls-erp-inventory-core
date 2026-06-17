@@ -1,0 +1,738 @@
+@page "/production/dispatch-board"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+@using Dapper
+@using Microsoft.AspNetCore.WebUtilities
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Dispatch Board</PageTitle>
+
+<style>
+    .dispatch-shell {
+        padding: 20px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .tablet-mode {
+        padding: 10px;
+    }
+
+    .dispatch-header {
+        background: linear-gradient(135deg,#0d6efd,#084298);
+        color: white;
+        padding: 22px;
+        border-radius: 14px;
+        margin-bottom: 20px;
+        box-shadow: 0 3px 10px rgba(0,0,0,.15);
+    }
+
+    .tablet-header {
+        padding: 18px;
+        border-radius: 14px;
+        margin-bottom: 18px;
+        color: white;
+        font-size: 34px;
+        font-weight: 700;
+        text-align: center;
+        box-shadow: 0 3px 10px rgba(0,0,0,.2);
+    }
+
+    .dispatch-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit,minmax(420px,1fr));
+        gap: 20px;
+    }
+
+    .tablet-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .dept-card {
+        border-radius: 14px;
+        border: 2px solid #d0d7de;
+        overflow: hidden;
+        background: white;
+    }
+
+    .dept-header {
+        padding: 14px 18px;
+        font-size: 22px;
+        font-weight: 700;
+        color: white;
+    }
+
+    .dept-body {
+        padding: 14px;
+        background: #f8f9fa;
+        min-height: 300px;
+    }
+
+    .route-card {
+        background: white;
+        border-radius: 12px;
+        padding: 14px;
+        margin-bottom: 12px;
+        border-left: 6px solid #999;
+        box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+
+    .tablet-route-card {
+        padding: 22px;
+        font-size: 18px;
+        border-left-width: 10px;
+    }
+
+    .route-running { border-left-color: #198754; }
+    .route-queued { border-left-color: #0d6efd; }
+    .route-hold { border-left-color: #dc3545; }
+    .route-complete {
+        border-left-color: #6c757d;
+        opacity: .75;
+    }
+
+    .route-overdue {
+        background: #fff3cd;
+    }
+
+    .route-title {
+        font-size: 18px;
+        font-weight: 700;
+    }
+
+    .tablet-route-title {
+        font-size: 30px;
+    }
+
+    .route-sub {
+        color: #666;
+        margin-top: 4px;
+        font-size: 14px;
+    }
+
+    .tablet-route-sub {
+        font-size: 18px;
+    }
+
+    .metric-row {
+        display: flex;
+        gap: 16px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+    }
+
+    .metric {
+        background: #eef2f7;
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 13px;
+    }
+
+    .tablet-metric {
+        font-size: 18px;
+        padding: 10px 14px;
+    }
+
+    .dispatch-topbar {
+        display:flex;
+        gap:16px;
+        flex-wrap:wrap;
+        margin-bottom:18px;
+    }
+
+    .summary-box {
+        background:white;
+        border-radius:12px;
+        padding:18px;
+        min-width:180px;
+        box-shadow:0 2px 6px rgba(0,0,0,.08);
+    }
+
+    .summary-label {
+        font-size:13px;
+        color:#666;
+    }
+
+    .summary-value {
+        font-size:28px;
+        font-weight:700;
+    }
+
+    .tablet-summary {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+        gap:14px;
+        margin-bottom:20px;
+    }
+
+    .tablet-summary .summary-value {
+        font-size:42px;
+    }
+
+    .kiosk-hide {
+        display:none !important;
+    }
+</style>
+
+<div class="dispatch-shell @(TabletMode ? "tablet-mode" : "")">
+
+    @if (!TabletMode)
+    {
+        <div class="dispatch-header">
+            <div style="font-size:14px; opacity:.9;">MES Live Production Control</div>
+
+            <div style="font-size:38px; font-weight:700;">
+                🏭 Dispatch Board
+            </div>
+
+            <div style="margin-top:8px;">
+                Real-time production queue, labor activity, routing flow, and WIP monitoring
+            </div>
+
+            <div style="margin-top:10px; font-size:13px; opacity:.9;">
+                Last Refresh: @LastRefresh.ToString("MM/dd/yyyy")
+                |
+                Auto Refresh: Every @RefreshSeconds seconds
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="tablet-header"
+             style="background:@GetDepartmentColor(SelectedDepartment)">
+            @(string.IsNullOrWhiteSpace(SelectedDepartment)
+                ? "SHOP FLOOR"
+                : $"{SelectedDepartment.ToUpper()} STATION")
+        </div>
+    }
+
+    <div class="dispatch-topbar @(KioskMode ? "kiosk-hide" : "")">
+
+        <button @onclick="LoadAsync">Refresh Now</button>
+
+        <select class="erp-header-field" @bind="SelectedDepartment">
+            <option value="">ALL DEPARTMENTS</option>
+
+            @foreach (var dept in Rows
+                .Select(x => x.DepartmentName)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct()
+                .OrderBy(x => x))
+            {
+                <option value="@dept">@dept</option>
+            }
+        </select>
+
+        <select class="erp-header-field" @bind="SelectedStatus">
+            <option value="">ALL STATUS</option>
+            <option value="QUEUED">QUEUED</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="ON_HOLD">ON_HOLD</option>
+            <option value="COMPLETE">COMPLETE</option>
+            <option value="CANCELLED">CANCELLED</option>
+        </select>
+
+        <input class="erp-header-field" @bind="SearchText"
+               @bind:event="oninput"
+               placeholder="Search PO / quote / SO / customer / project / product..."
+               style="width:300px;" />
+    </div>
+
+    <div class="@(TabletMode ? "tablet-summary" : "dispatch-topbar")">
+
+        <div class="summary-box">
+            <div class="summary-label">Visible Steps</div>
+            <div class="summary-value">@FilteredRows.Count</div>
+        </div>
+
+        <div class="summary-box">
+            <div class="summary-label">Running</div>
+            <div class="summary-value">
+                @FilteredRows.Count(x => x.IsRunning)
+            </div>
+        </div>
+
+        <div class="summary-box">
+            <div class="summary-label">Overdue</div>
+            <div class="summary-value">
+                @FilteredRows.Count(x => x.IsOverdue)
+            </div>
+        </div>
+
+        <div class="summary-box">
+            <div class="summary-label">Open Labor</div>
+            <div class="summary-value">
+                @FilteredRows.Count(x =>
+                    x.ActiveLaborMinutes.HasValue
+                    && x.Status == "IN_PROGRESS")
+            </div>
+        </div>
+
+    </div>
+
+    @if (!TabletMode)
+    {
+        <div class="dispatch-grid">
+
+            @foreach (var dept in FilteredRows.GroupBy(x => x.DepartmentName))
+            {
+                <div class="dept-card">
+
+                    <div class="dept-header"
+                         style="background:@GetDepartmentColor(dept.Key);">
+
+                        @dept.Key
+
+                        <span style="float:right;">
+                            @dept.Count()
+                        </span>
+
+                    </div>
+
+                    <div class="dept-body">
+
+                        @foreach (var row in dept
+                            .OrderByDescending(x => x.IsRunning)
+                            .ThenByDescending(x => x.IsOverdue)
+                            .ThenBy(x => x.SequenceNo))
+                        {
+                            <div class="@GetRouteCardClass(row,false)">
+
+                                <div class="route-title">
+                                    @row.ProductionOrderNumber
+                                    -
+                                    Line @row.LineNo
+                                </div>
+
+                                <div class="route-sub">
+                                    @row.ProductName
+                                </div>
+
+                                <div class="route-sub">
+                                    Quote:
+                                    <strong>@DisplayTrace(row.QuoteNumber)</strong>
+                                    |
+                                    SO:
+                                    <strong>@DisplayTrace(row.SalesOrderNumber)</strong>
+                                </div>
+
+                                <div class="route-sub">
+                                    Customer:
+                                    @DisplayTrace(row.CustomerName)
+                                </div>
+
+                                <div class="route-sub">
+                                    Project:
+                                    @DisplayTrace(row.ProjectName)
+                                </div>
+
+                                <div class="metric-row">
+
+                                    <div class="metric">
+                                        Status:
+                                        <strong>@row.StatusDisplay</strong>
+                                    </div>
+
+                                    <div class="metric">
+                                        Seq:
+                                        <strong>@row.SequenceNo</strong>
+                                    </div>
+
+                                    <div class="metric">
+                                        Age:
+                                        <strong>@row.AgeMinutes min</strong>
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(row.OperatorName))
+                                    {
+                                        <div class="metric">
+                                            Operator:
+                                            <strong>@row.OperatorName</strong>
+                                        </div>
+                                    }
+
+                                    @if (row.ActiveLaborMinutes.HasValue)
+                                    {
+                                        <div class="metric">
+                                            Labor:
+                                            <strong>
+                                                @row.ActiveLaborMinutes.Value.ToString("N1") min
+                                            </strong>
+                                        </div>
+                                    }
+
+                                    @if (row.IsOverdue)
+                                    {
+                                        <div class="metric"
+                                             style="background:#dc3545;color:white;">
+                                            OVERDUE
+                                        </div>
+                                    }
+
+                                </div>
+
+                            </div>
+                        }
+
+                    </div>
+
+                </div>
+            }
+
+        </div>
+    }
+    else
+    {
+        <div class="tablet-grid">
+
+            @foreach (var row in FilteredRows
+                .OrderByDescending(x => x.IsRunning)
+                .ThenByDescending(x => x.IsOverdue)
+                .ThenBy(x => x.SequenceNo))
+            {
+                <div class="@GetRouteCardClass(row,true)">
+
+                    <div class="route-title tablet-route-title">
+                        @row.ProductionOrderNumber
+                        -
+                        Line @row.LineNo
+                    </div>
+
+                    <div class="route-sub tablet-route-sub">
+                        @row.ProductName
+                    </div>
+
+                    <div class="route-sub tablet-route-sub">
+                        Quote:
+                        <strong>@DisplayTrace(row.QuoteNumber)</strong>
+                        |
+                        SO:
+                        <strong>@DisplayTrace(row.SalesOrderNumber)</strong>
+                    </div>
+
+                    <div class="route-sub tablet-route-sub">
+                        Customer:
+                        @DisplayTrace(row.CustomerName)
+                    </div>
+
+                    <div class="route-sub tablet-route-sub">
+                        Project:
+                        @DisplayTrace(row.ProjectName)
+                    </div>
+
+                    <div class="metric-row">
+
+                        <div class="metric tablet-metric">
+                            Status:
+                            <strong>@row.StatusDisplay</strong>
+                        </div>
+
+                        <div class="metric tablet-metric">
+                            Seq:
+                            <strong>@row.SequenceNo</strong>
+                        </div>
+
+                        <div class="metric tablet-metric">
+                            Age:
+                            <strong>@row.AgeMinutes min</strong>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(row.OperatorName))
+                        {
+                            <div class="metric tablet-metric">
+                                Operator:
+                                <strong>@row.OperatorName</strong>
+                            </div>
+                        }
+
+                        @if (row.ActiveLaborMinutes.HasValue)
+                        {
+                            <div class="metric tablet-metric">
+                                Labor:
+                                <strong>
+                                    @row.ActiveLaborMinutes.Value.ToString("N1") min
+                                </strong>
+                            </div>
+                        }
+
+                        @if (row.IsOverdue)
+                        {
+                            <div class="metric tablet-metric"
+                                 style="background:#dc3545;color:white;">
+                                OVERDUE
+                            </div>
+                        }
+
+                    </div>
+
+                </div>
+            }
+
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private List<DispatchRow> Rows = new();
+    private List<DispatchRow> FilteredRows = new();
+
+    private string SelectedDepartment = "";
+    private string SelectedStatus = "";
+    private string SearchText = "";
+
+    private DateTime LastRefresh = DateTime.Now;
+
+    private int RefreshSeconds = 15;
+
+    private bool TabletMode = false;
+    private bool KioskMode = false;
+
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ReadQueryString();
+
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private void ReadQueryString()
+    {
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+
+        var query =
+            QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.TryGetValue("dept", out var dept))
+        {
+            SelectedDepartment = dept.ToString();
+        }
+
+        if (query.TryGetValue("tablet", out var tablet))
+        {
+            TabletMode =
+                tablet.ToString().ToLower() == "true";
+        }
+
+        if (query.TryGetValue("kiosk", out var kiosk))
+        {
+            KioskMode =
+                kiosk.ToString().ToLower() == "true";
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+    ApplyFilters();
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn =
+            new SqlConnection(
+                Config.GetConnectionString("ERP"));
+
+        var sql = @"
+SELECT *
+FROM dbo.vw_ProductionDispatchBoard
+ORDER BY
+    DepartmentCode,
+    SequenceNo
+";
+
+        var rows =
+            await conn.QueryAsync<DispatchRow>(sql);
+
+        Rows = rows.ToList();
+
+        ApplyFilters();
+
+        LastRefresh = DateTime.Now;
+    }
+
+    private void ApplyFilters()
+    {
+        IEnumerable<DispatchRow> query = Rows;
+
+        if (!string.IsNullOrWhiteSpace(SelectedDepartment))
+        {
+            query =
+                query.Where(x =>
+                    (x.DepartmentName ?? "")
+                    .Equals(
+                        SelectedDepartment,
+                        StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedStatus))
+        {
+            query =
+                query.Where(x => x.Status == SelectedStatus);
+        }
+
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            var s =
+                SearchText.Trim().ToLower();
+
+            query =
+                query.Where(x =>
+                    (x.ProductionOrderNumber ?? "")
+                        .ToLower().Contains(s)
+                    || (x.QuoteNumber ?? "")
+                        .ToLower().Contains(s)
+                    || (x.SalesOrderNumber ?? "")
+                        .ToLower().Contains(s)
+                    || (x.CustomerName ?? "")
+                        .ToLower().Contains(s)
+                    || (x.ProjectName ?? "")
+                        .ToLower().Contains(s)
+                    || (x.ProductName ?? "")
+                        .ToLower().Contains(s)
+                    || (x.Brand ?? "")
+                        .ToLower().Contains(s)
+                    || (x.ProductType ?? "")
+                        .ToLower().Contains(s));
+        }
+
+        FilteredRows = query.ToList();
+    }
+
+    private async Task FilterChanged(ChangeEventArgs e)
+    {
+        ApplyFilters();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SearchChanged(ChangeEventArgs e)
+    {
+        ApplyFilters();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private static string DisplayTrace(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private string GetRouteCardClass(
+        DispatchRow row,
+        bool tablet)
+    {
+        var css = "route-card ";
+
+        if (tablet)
+        {
+            css += "tablet-route-card ";
+        }
+
+        switch (row.Status ?? "")
+        {
+            case "IN_PROGRESS":
+                css += "route-running";
+                break;
+
+            case "QUEUED":
+                css += "route-queued";
+                break;
+
+            case "ON_HOLD":
+                css += "route-hold";
+                break;
+
+            case "COMPLETE":
+                css += "route-complete";
+                break;
+        }
+
+        if (row.IsOverdue)
+        {
+            css += " route-overdue";
+        }
+
+        return css;
+    }
+
+    private string GetDepartmentColor(string dept)
+    {
+        return dept switch
+        {
+            "Print" => "#0d6efd",
+            "Lamination / Coating" => "#6610f2",
+            "Finishing / Cutting" => "#fd7e14",
+            "Quality Control" => "#198754",
+            "Packing" => "#6f42c1",
+            "Shipping" => "#dc3545",
+            _ => "#343a40"
+        };
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class DispatchRow
+    {
+        public long RoutingId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public string ProductionOrderNumber { get; set; } = "";
+        public string? SalesOrderNumber { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? ProjectName { get; set; }
+        public long ProductionOrderLineId { get; set; }
+        public int LineNo { get; set; }
+
+        public string CustomerName { get; set; } = "";
+
+        public string ProductName { get; set; } = "";
+        public string Brand { get; set; } = "";
+        public string ProductType { get; set; } = "";
+
+        public int SequenceNo { get; set; }
+
+        public string DepartmentCode { get; set; } = "";
+        public string DepartmentName { get; set; } = "";
+
+        public string Status { get; set; } = "";
+        public string StatusDisplay { get; set; } = "";
+
+        public DateTime? StartedAt { get; set; }
+        public DateTime? CompletedAt { get; set; }
+
+        public int AgeMinutes { get; set; }
+
+        public string OperatorCode { get; set; } = "";
+        public string OperatorName { get; set; } = "";
+
+        public DateTime? LaborStartedAt { get; set; }
+
+        public decimal? ActiveLaborMinutes { get; set; }
+
+        public bool IsOverdue { get; set; }
+        public bool IsRunning { get; set; }
+    }
+}

@@ -1,0 +1,946 @@
+@page "/shipments"
+@rendermode InteractiveServer
+@inject IShipmentService ShipmentService
+@inject NavigationManager Nav
+
+<PageTitle>Shipments</PageTitle>
+
+<style>
+    .ship-list-page-title {
+        margin-bottom: 10px;
+    }
+
+    .ship-list-toolbar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+
+    .ship-list-search {
+        min-width: 340px;
+        padding: 5px 7px;
+    }
+
+    .ship-list-select {
+        padding: 5px 7px;
+    }
+
+    .ship-list-kpi-row {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 12px 0 18px 0;
+    }
+
+    .ship-list-kpi-card {
+        border: 1px solid #d7d7d7;
+        border-radius: 8px;
+        padding: 10px 14px;
+        min-width: 135px;
+        background: #f8f9fa;
+    }
+
+    .ship-list-kpi-label {
+        font-size: 12px;
+        color: #666;
+        margin-bottom: 4px;
+    }
+
+    .ship-list-kpi-value {
+        font-size: 22px;
+        font-weight: 800;
+    }
+
+    .ship-list-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .ship-list-table th {
+        border-bottom: 2px solid #777;
+        text-align: left;
+        padding: 8px;
+        white-space: nowrap;
+    }
+
+    .ship-list-table td {
+        border-bottom: 1px solid #d7d7d7;
+        padding: 8px;
+        vertical-align: top;
+    }
+
+    .ship-list-sortable {
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .ship-list-row-needs-inventory td {
+        background: #f8d7da !important;
+    }
+
+    .ship-list-row-needs-packing-slip td {
+        background: #fff3cd !important;
+    }
+
+    .ship-list-row-ready-to-post td {
+        background: #d1e7dd !important;
+    }
+
+    .ship-list-row-posted td {
+        background: #eef7ee !important;
+    }
+
+    .ship-list-row-shipped td {
+        background: #edf4fb !important;
+    }
+
+    .ship-list-primary {
+        font-weight: 800;
+    }
+
+    .ship-list-secondary {
+        color: #555;
+        font-size: 12px;
+        margin-top: 2px;
+    }
+
+    .ship-list-muted {
+        color: #666;
+    }
+
+    .ship-list-pill {
+        display: inline-block;
+        padding: 4px 9px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .ship-list-pill.ready {
+        background: #fff3cd;
+        color: #664d03;
+        border: 1px solid #ffecb5;
+    }
+
+    .ship-list-pill.shipped {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .ship-list-pill.cancelled {
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .ship-list-pill.other {
+        background: #cff4fc;
+        color: #055160;
+        border: 1px solid #b6effb;
+    }
+
+    .ship-list-gate-cell {
+        min-width: 170px;
+    }
+
+    .ship-list-actions {
+        white-space: nowrap;
+        text-align: right;
+    }
+
+    .ship-list-empty {
+        padding: 14px;
+        color: #666;
+        border: 1px solid #d7d7d7;
+        border-radius: 8px;
+        background: #ffffff;
+    }
+
+    /* SHIPMENT_LIST_UI_POLISH */
+    .ship-list-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .ship-list-table th {
+        padding: 10px 12px;
+        border-bottom: 2px solid #9aa7b0;
+        text-align: left;
+        white-space: nowrap;
+    }
+
+    .ship-list-table td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #d8e0e6;
+        vertical-align: top;
+    }
+
+    .ship-list-table tbody tr:hover td {
+        background: #f8fbfd;
+    }
+
+    .ship-trace-reference {
+        font-size: 12px;
+        color: #475467;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+    }
+
+    .ship-open-button {
+        border: 1px solid #a8bdcc;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #24506b;
+        font-weight: 800;
+        font-size: 12px;
+        padding: 5px 12px;
+        min-height: 26px;
+        box-shadow: none;
+        white-space: nowrap;
+    }
+
+    .ship-open-button:hover {
+        background: #eaf4fb;
+        border-color: #6e9dbb;
+    }
+
+    .ship-muted {
+        color: #667085;
+        font-size: 12px;
+    }    /* SHIPMENT_DEGRADATION_PANEL */
+    .shipment-degradation-panel {
+        border: 1px solid #d8e0e6;
+        border-radius: 12px;
+        background: #ffffff;
+        margin: 14px 0;
+        padding: 14px 16px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .shipment-degradation-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+    }
+
+    .shipment-degradation-title {
+        font-size: 16px;
+        font-weight: 900;
+        color: #243447;
+    }
+
+    .shipment-degradation-summary {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .shipment-degradation-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        min-height: 24px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 900;
+        white-space: nowrap;
+        border: 1px solid transparent;
+    }
+
+    .shipment-degradation-pill.ok {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .shipment-degradation-pill.warning {
+        background: #fff3cd;
+        color: #664d03;
+        border-color: #ffecb5;
+    }
+
+    .shipment-degradation-pill.error {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .shipment-degradation-empty {
+        border: 1px solid #badbcc;
+        background: #f4fbf7;
+        color: #0f5132;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-weight: 800;
+    }
+
+    .shipment-degradation-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .shipment-degradation-table th {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 2px solid #9aa7b0;
+        font-size: 12px;
+        color: #243447;
+        white-space: nowrap;
+    }
+
+    .shipment-degradation-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid #d8e0e6;
+        vertical-align: top;
+        font-size: 13px;
+    }
+
+    .shipment-degradation-primary {
+        font-weight: 900;
+        color: #1f2d3d;
+        white-space: nowrap;
+    }
+
+    .shipment-degradation-secondary {
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 700;
+        margin-top: 2px;
+    }
+
+    .shipment-degradation-message {
+        color: #334155;
+        font-weight: 700;
+    }
+
+    .shipment-degradation-action {
+        text-align: right;
+        white-space: nowrap;
+    }
+    /* SHIPMENT_DEGRADATION_PANEL_COMPACT */
+    .shipment-degradation-panel {
+        margin: 12px 0 16px 0 !important;
+        padding: 12px 14px !important;
+        border-radius: 12px !important;
+        background: #ffffff !important;
+        border: 1px solid #d8e0e6 !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    }
+
+    .shipment-degradation-header {
+        margin-bottom: 0 !important;
+    }
+
+    .shipment-degradation-title {
+        font-size: 15px !important;
+        font-weight: 900 !important;
+        color: #243447 !important;
+    }
+
+    .shipment-degradation-compact-row {
+        display: grid;
+        grid-template-columns: 90px 180px 1fr auto;
+        gap: 12px;
+        align-items: center;
+        margin-top: 10px;
+        padding: 10px 12px;
+        border: 1px solid #f1c2c7;
+        border-radius: 10px;
+        background: #fff7f8;
+    }
+
+    .shipment-degradation-compact-shipment {
+        font-weight: 900;
+        color: #1f2d3d;
+        white-space: nowrap;
+    }
+
+    .shipment-degradation-compact-trace {
+        font-size: 11px;
+        font-weight: 700;
+        color: #64748b;
+        margin-top: 2px;
+    }
+
+    .shipment-degradation-compact-message {
+        font-size: 12px;
+        font-weight: 800;
+        color: #334155;
+    }
+
+    .shipment-degradation-compact-note {
+        margin-top: 8px;
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 700;
+    }
+
+    .shipment-degradation-empty {
+        margin-top: 10px !important;
+        padding: 9px 11px !important;
+        border-radius: 10px !important;
+    }
+
+    .shipment-degradation-table {
+        display: none !important;
+    }
+</style>
+
+<h2 class="ship-list-page-title">Shipments</h2>
+
+<div class="ship-list-toolbar">
+    <input class="ship-list-search erp-header-field"
+           placeholder="Search shipment, SO, PO, quote, project, design, carrier, tracking, ready, posted..."
+           @bind="SearchText"
+           @bind:event="oninput" />
+
+    <select class="ship-list-select erp-header-field" @bind="SelectedStatus">
+        <option value="ALL">ALL STATUS</option>
+        @foreach (var status in StatusOptions)
+        {
+            <option value="@status">@status</option>
+        }
+    </select>
+
+    <select class="ship-list-select erp-header-field" @bind="SelectedWorkflow">
+        <option value="ALL">ALL WORKFLOW</option>
+        <option value="NEEDS_PACKING_SLIP">Needs Packing Slip</option>
+        <option value="NEEDS_INVENTORY_REVIEW">Needs Inventory Review</option>
+        <option value="READY_TO_POST">Ready to Post</option>
+        <option value="POSTED">Posted</option>
+        <option value="SHIPPED_CONSUMED">Shipped / Consumed</option>
+    </select>
+
+    <button @onclick="ClearFilters">Clear</button>
+    <button @onclick="LoadAsync">Refresh</button>
+</div>
+
+<div class="ship-list-kpi-row">
+    <div class="ship-list-kpi-card">
+        <div class="ship-list-kpi-label">Shipments</div>
+        <div class="ship-list-kpi-value">@Shipments.Count</div>
+    </div>
+
+    <div class="ship-list-kpi-card">
+        <div class="ship-list-kpi-label">Showing</div>
+        <div class="ship-list-kpi-value">@FilteredShipments.Count()</div>
+    </div>
+
+    <div class="ship-list-kpi-card">
+        <div class="ship-list-kpi-label">Ready</div>
+        <div class="ship-list-kpi-value">@Shipments.Count(x => SameStatus(x.Status, "READY TO SHIP"))</div>
+    </div>
+
+    <div class="ship-list-kpi-card">
+        <div class="ship-list-kpi-label">Shipped</div>
+        <div class="ship-list-kpi-value">@Shipments.Count(x => SameStatus(x.Status, "SHIPPED"))</div>
+    </div>
+
+    <div class="ship-list-kpi-card">
+        <div class="ship-list-kpi-label">With Tracking</div>
+        <div class="ship-list-kpi-value">@Shipments.Count(x => !string.IsNullOrWhiteSpace(x.TrackingNumber))</div>
+    </div>
+</div>
+
+<div class="shipment-degradation-panel">
+    <div class="shipment-degradation-header">
+        <div class="shipment-degradation-title">Inventory Degradation Health</div>
+        <div class="shipment-degradation-summary">
+            <span class="shipment-degradation-pill error">@DegradationErrorCount Error</span>
+            <span class="shipment-degradation-pill warning">@DegradationWarningCount Warning</span>
+            <span class="shipment-degradation-pill ok">@DegradationOkCount OK</span>
+        </div>
+    </div>
+
+    @if (!DegradationPanelRows.Any())
+    {
+        <div class="shipment-degradation-empty">
+            No hard inventory degradation exceptions detected.
+        </div>
+    }
+    else
+    {
+        @foreach (var row in DegradationPanelRows)
+        {
+            <div class="shipment-degradation-compact-row">
+                <div>
+                    <span class="@GetDegradationSeverityClass(row.Severity)">
+                        @DisplayText(row.Severity)
+                    </span>
+                </div>
+
+                <div>
+                    <div class="shipment-degradation-compact-shipment">@DisplayText(row.ShipmentNumber)</div>
+                    <div class="shipment-degradation-compact-trace">@DisplayText(row.ShipmentStatus)</div>
+                </div>
+
+                <div>
+                    <div class="shipment-degradation-compact-message">@DisplayText(row.DisplayMessage)</div>
+                    <div class="shipment-degradation-compact-trace">
+                        @DisplayText(row.QuoteNumber) / @DisplayText(row.SalesOrderNumber) / @DisplayText(row.ProductionOrderNumber)
+                    </div>
+                </div>
+
+                <div>
+                    <button class="ship-open-button" @onclick="() => OpenShipment(row.ShipmentId)">
+                        Open
+                    </button>
+                </div>
+            </div>
+        }
+    }
+
+    @if (DegradationWarningCount > 0)
+    {
+        <div class="shipment-degradation-compact-note">
+            @DegradationWarningCount legacy/manual posted shipment warning(s) are summarized here but hidden from the main exception list.
+        </div>
+    }
+</div>
+@if (Loading)
+{
+    <p>Loading shipments...</p>
+}
+else if (FilteredShipments.Count() == 0)
+{
+    <div class="ship-list-empty">No shipments match the current filters.</div>
+}
+else
+{
+    <table class="ship-list-table">
+        <thead>
+    <tr>
+        <th class="ship-list-sortable" @onclick='() => SortBy("ShipmentNumber")'>Shipment @SortIndicator("ShipmentNumber")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("QuoteNumber")'>Quote # @SortIndicator("QuoteNumber")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("SalesOrderNumber")'>Sales Order @SortIndicator("SalesOrderNumber")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("ProductionOrderNumber")'>Production Order @SortIndicator("ProductionOrderNumber")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("CustomerName")'>Customer @SortIndicator("CustomerName")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("ProjectName")'>Project @SortIndicator("ProjectName")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("PrimaryDesignCode")'>Design @SortIndicator("PrimaryDesignCode")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("Status")'>Status @SortIndicator("Status")</th>
+        <th>Shipment Gate</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("ShipDate")'>Ship Date @SortIndicator("ShipDate")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("Carrier")'>Carrier / Tracking @SortIndicator("Carrier")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("LastPackingSlipPrintedAt")'>Last Packing Slip @SortIndicator("LastPackingSlipPrintedAt")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("InventoryReady")'>Inventory Ready @SortIndicator("InventoryReady")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("LastShipmentPostedAt")'>Posted @SortIndicator("LastShipmentPostedAt")</th>
+        <th class="ship-list-sortable" @onclick='() => SortBy("LineCount")'>Lines / Qty @SortIndicator("LineCount")</th>
+        <th></th>
+    </tr>
+</thead>
+
+        <tbody>
+            @foreach (var shipment in FilteredShipments)
+            {
+                <tr>
+                    <td>
+                        <div class="ship-list-primary">@DisplayText(shipment.ShipmentNumber)</div>
+                    </td>
+
+                    <td>
+                        <div class="ship-trace-reference">@DisplayText(shipment.QuoteNumber)</div>
+                        @if (!string.IsNullOrWhiteSpace(shipment.CustomerPONumber))
+                        {
+                            <div class="ship-list-secondary">PO: @shipment.CustomerPONumber</div>
+                        }
+                    </td>
+
+                    <td>
+                        <div class="ship-trace-reference">@DisplayText(shipment.SalesOrderNumber)</div>
+                    </td>
+
+                    <td>
+                        <div class="ship-trace-reference">@DisplayText(shipment.ProductionOrderNumber)</div>
+                    </td>
+
+                    <td>
+                        <div class="ship-list-primary">@DisplayText(shipment.CustomerName)</div>
+                    </td>
+
+                    <td>
+                        <div class="ship-list-primary">@DisplayText(shipment.ProjectName)</div>
+                    </td>
+
+                    <td>
+                        <div class="ship-list-primary">@DisplayText(shipment.PrimaryDesignCode)</div>
+                        <div class="ship-list-secondary">@DisplayText(shipment.PrimaryDesignName)</div>
+                    </td>
+
+                    <td>
+                        <span class="@GetStatusClass(shipment.Status)">
+                            @DisplayText(shipment.Status)
+                        </span>
+                    </td>
+
+                    <td class="ship-list-gate-cell">
+                        <ShipmentGateStatusInline ProductionOrderId="shipment.ProductionOrderId" />
+                    </td>
+
+                    <td>@(shipment.ShipDate.HasValue ? shipment.ShipDate.Value.ToString("MM/dd/yyyy") : "")</td>
+
+                    <td>
+                        <div class="ship-list-primary">@DisplayText(shipment.Carrier)</div>
+                        <div class="ship-list-secondary">@DisplayText(shipment.TrackingNumber)</div>
+                    </td>
+
+                    <td>
+                        <div class="ship-list-primary">@GetPackingSlipPrintText(shipment)</div>
+                        <div class="ship-list-secondary">@GetPackingSlipPrintByText(shipment)</div>
+                    </td>
+
+                    <td>
+                        <span class="@GetInventoryReadyClass(shipment)">
+                            @GetInventoryReadyText(shipment)
+                        </span>
+                    </td>
+
+                    <td>
+                        <div class="ship-list-primary">@GetPostedText(shipment)</div>
+                        <div class="ship-list-secondary">@GetPostedByText(shipment)</div>
+                    </td>
+
+                    <td>
+                        <div class="ship-list-primary">@shipment.LineCount line(s)</div>
+                        <div class="ship-list-secondary">@FormatQty(shipment.TotalQtyShipped) shipped</div>
+                    </td>
+
+                    <td class="ship-list-actions">
+                        <button class="ship-open-button" @onclick="() => OpenShipment(shipment.ShipmentId)">
+                            Open
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ShipmentListItemDto> Shipments = new();
+    private List<ShipmentInventoryDegradationHealthDto> DegradationHealth = new();
+
+    private bool Loading = true;
+    private string SearchText = "";
+    private string SelectedStatus = "ALL";
+    private string SelectedWorkflow = "ALL";
+    private string SortColumn = "ShipmentNumber";
+    private bool SortAscending = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+
+        Shipments = await ShipmentService.GetShipmentsAsync();
+        DegradationHealth = await ShipmentService.GetShipmentInventoryDegradationHealthAsync();
+
+        Loading = false;
+    }
+
+    private List<string> StatusOptions =>
+        Shipments
+            .Select(x => x.Status ?? "")
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x)
+            .ToList();
+
+    private IEnumerable<ShipmentListItemDto> FilteredShipments
+    {
+        get
+        {
+            IEnumerable<ShipmentListItemDto> rows = Shipments;
+
+            if (!string.IsNullOrWhiteSpace(SelectedStatus) && SelectedStatus != "ALL")
+            {
+                rows = rows.Where(x => SameStatus(x.Status, SelectedStatus));
+            }
+
+            if (!string.IsNullOrWhiteSpace(SelectedWorkflow) && SelectedWorkflow != "ALL")
+            {
+                rows = rows.Where(x => ApplyWorkflowFilter(x, SelectedWorkflow));
+            }
+
+            if (!string.IsNullOrWhiteSpace(SearchText))
+            {
+                var search = SearchText.Trim();
+
+                rows = rows.Where(x =>
+                    ContainsText(x.ShipmentNumber, search)
+                    || ContainsText(x.ProductionOrderNumber, search)
+                    || ContainsText(x.SalesOrderNumber, search)
+                    || ContainsText(x.QuoteNumber, search)
+                    || ContainsText(x.ProjectName, search)
+                    || ContainsText(x.CustomerPONumber, search)
+                    || ContainsText(x.PrimaryDesignCode, search)
+                    || ContainsText(x.PrimaryDesignName, search)
+                    || ContainsText(x.Status, search)
+                    || ContainsText(x.Carrier, search)
+                    || ContainsText(x.TrackingNumber, search)
+                    || ContainsText(GetInventoryReadyText(x), search)
+                    || ContainsText(GetPostedText(x), search));
+            }
+
+            rows = SortColumn switch
+            {
+                "ShipmentNumber" => SortAscending ? rows.OrderBy(x => x.ShipmentNumber) : rows.OrderByDescending(x => x.ShipmentNumber),
+                "ProductionOrderNumber" => SortAscending ? rows.OrderBy(x => x.ProductionOrderNumber) : rows.OrderByDescending(x => x.ProductionOrderNumber),
+                "SalesOrderNumber" => SortAscending ? rows.OrderBy(x => x.SalesOrderNumber) : rows.OrderByDescending(x => x.SalesOrderNumber),
+                "QuoteNumber" => SortAscending ? rows.OrderBy(x => x.QuoteNumber) : rows.OrderByDescending(x => x.QuoteNumber),
+                "CustomerName" => SortAscending ? rows.OrderBy(x => x.CustomerName) : rows.OrderByDescending(x => x.CustomerName),
+                "ProjectName" => SortAscending ? rows.OrderBy(x => x.ProjectName) : rows.OrderByDescending(x => x.ProjectName),
+                "PrimaryDesignCode" => SortAscending ? rows.OrderBy(x => x.PrimaryDesignCode) : rows.OrderByDescending(x => x.PrimaryDesignCode),
+                "Status" => SortAscending ? rows.OrderBy(x => x.Status) : rows.OrderByDescending(x => x.Status),
+                "ShipDate" => SortAscending ? rows.OrderBy(x => x.ShipDate) : rows.OrderByDescending(x => x.ShipDate),
+                                "Carrier" => SortAscending ? rows.OrderBy(x => x.Carrier).ThenBy(x => x.TrackingNumber) : rows.OrderByDescending(x => x.Carrier).ThenByDescending(x => x.TrackingNumber),
+                "LastPackingSlipPrintedAt" => SortAscending ? rows.OrderBy(x => x.LastPackingSlipPrintedAt) : rows.OrderByDescending(x => x.LastPackingSlipPrintedAt),
+                "InventoryReady" => SortAscending ? rows.OrderBy(x => x.InventoryReady).ThenBy(x => x.InventoryShortCount) : rows.OrderByDescending(x => x.InventoryReady).ThenByDescending(x => x.InventoryShortCount),
+                "LastShipmentPostedAt" => SortAscending ? rows.OrderBy(x => x.LastShipmentPostedAt) : rows.OrderByDescending(x => x.LastShipmentPostedAt),
+                "LineCount" => SortAscending ? rows.OrderBy(x => x.LineCount).ThenBy(x => x.TotalQtyShipped) : rows.OrderByDescending(x => x.LineCount).ThenByDescending(x => x.TotalQtyShipped),
+                _ => SortAscending ? rows.OrderBy(x => x.ShipmentId) : rows.OrderByDescending(x => x.ShipmentId)
+            };
+
+            return rows.ToList();
+        }
+    }
+
+    private static bool ContainsText(string? value, string search)
+    {
+        return !string.IsNullOrWhiteSpace(value)
+            && value.Contains(search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool SameStatus(string? value, string status)
+    {
+        return string.Equals(value ?? "", status ?? "", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (SortColumn != column)
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    private void ClearFilters()
+    {
+        SearchText = "";
+        SelectedStatus = "ALL";
+        SelectedWorkflow = "ALL";
+    }
+
+    private void OpenShipment(long shipmentId)
+    {
+        Nav.NavigateTo($"/shipments/{shipmentId}");
+    }
+
+    private static string DisplayText(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "" : value;
+    }
+
+    private static string FormatQty(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N2") : "0.00";
+    }
+
+    private static string GetPackingSlipPrintText(ShipmentListItemDto shipment)
+    {
+        if (!shipment.LastPackingSlipPrintedAt.HasValue)
+        {
+            return "Not Printed";
+        }
+
+        return "Printed " + shipment.LastPackingSlipPrintedAt.Value.ToString("MM/dd/yyyy");
+    }
+
+    private static string GetPackingSlipPrintByText(ShipmentListItemDto shipment)
+    {
+        if (!shipment.LastPackingSlipPrintedAt.HasValue)
+        {
+            return "";
+        }
+
+        if (string.IsNullOrWhiteSpace(shipment.LastPackingSlipPrintedBy))
+        {
+            return "";
+        }
+
+        return "By " + shipment.LastPackingSlipPrintedBy;
+    }
+
+
+    private static string GetShipmentWorkflowRowClass(ShipmentListItemDto shipment)
+    {
+        if (IsReadyToPost(shipment))
+            return "ship-list-row-ready-to-post";
+
+        if (IsNeedsInventoryReview(shipment))
+            return "ship-list-row-needs-inventory";
+
+        if (IsNeedsPackingSlip(shipment))
+            return "ship-list-row-needs-packing-slip";
+
+        if (IsPosted(shipment))
+            return "ship-list-row-posted";
+
+        if (SameStatus(shipment.Status, "SHIPPED"))
+            return "ship-list-row-shipped";
+
+        return "";
+    }
+    private static bool ApplyWorkflowFilter(ShipmentListItemDto shipment, string workflow)
+    {
+        return workflow switch
+        {
+            "NEEDS_PACKING_SLIP" => IsNeedsPackingSlip(shipment),
+            "NEEDS_INVENTORY_REVIEW" => IsNeedsInventoryReview(shipment),
+            "READY_TO_POST" => IsReadyToPost(shipment),
+            "POSTED" => IsPosted(shipment),
+            "SHIPPED_CONSUMED" => SameStatus(shipment.Status, "SHIPPED") || GetInventoryReadyText(shipment) == "Consumed",
+            _ => true
+        };
+    }
+
+    private static bool IsNeedsPackingSlip(ShipmentListItemDto shipment)
+    {
+        return !SameStatus(shipment.Status, "SHIPPED")
+            && !shipment.LastPackingSlipPrintedAt.HasValue;
+    }
+
+    private static bool IsNeedsInventoryReview(ShipmentListItemDto shipment)
+    {
+        return !SameStatus(shipment.Status, "SHIPPED")
+            && !shipment.InventoryReady;
+    }
+
+    private static bool IsReadyToPost(ShipmentListItemDto shipment)
+    {
+        return !SameStatus(shipment.Status, "SHIPPED")
+            && shipment.LastPackingSlipPrintedAt.HasValue
+            && shipment.InventoryReady
+            && !shipment.LastShipmentPostedAt.HasValue;
+    }
+
+    private static bool IsPosted(ShipmentListItemDto shipment)
+    {
+        return shipment.LastShipmentPostedAt.HasValue;
+    }
+    private static string GetInventoryReadyText(ShipmentListItemDto shipment)
+    {
+        if (SameStatus(shipment.Status, "SHIPPED"))
+            return "Consumed";
+
+        if (shipment.InventoryReady)
+            return "Ready";
+
+        return shipment.InventoryShortCount> 0
+            ? $"{shipment.InventoryShortCount} short"
+            : "Needs Review";
+    }
+
+    private static string GetInventoryReadyClass(ShipmentListItemDto shipment)
+    {
+        if (SameStatus(shipment.Status, "SHIPPED"))
+            return "ship-list-pill shipped";
+
+        return shipment.InventoryReady
+            ? "ship-list-pill ready"
+            : "ship-list-pill cancelled";
+    }
+
+    private static string GetPostedText(ShipmentListItemDto shipment)
+    {
+        if (!shipment.LastShipmentPostedAt.HasValue)
+            return "Not Posted";
+
+        return shipment.LastShipmentPostedAt.Value.ToString("MM/dd/yyyy");
+    }
+
+    private static string GetPostedByText(ShipmentListItemDto shipment)
+    {
+        if (!shipment.LastShipmentPostedAt.HasValue)
+            return "";
+
+        if (string.IsNullOrWhiteSpace(shipment.LastShipmentPostedBy))
+            return "";
+
+        return "By " + shipment.LastShipmentPostedBy;
+    }
+    private static string GetStatusClass(string? status)
+    {
+        if (SameStatus(status, "READY TO SHIP"))
+            return "ship-list-pill ready";
+
+        if (SameStatus(status, "SHIPPED"))
+            return "ship-list-pill shipped";
+
+        if (SameStatus(status, "CANCELLED"))
+            return "ship-list-pill cancelled";
+
+        return "ship-list-pill other";
+    }
+
+    private IEnumerable<ShipmentInventoryDegradationHealthDto> DegradationPanelRows =>
+        DegradationHealth
+            .Where(x => string.Equals(x.Severity, "ERROR", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.SeveritySort)
+            .ThenByDescending(x => x.ShipmentId);
+
+    private int DegradationErrorCount =>
+        DegradationHealth.Count(x => string.Equals(x.Severity, "ERROR", StringComparison.OrdinalIgnoreCase));
+
+    private int DegradationWarningCount =>
+        DegradationHealth.Count(x => string.Equals(x.Severity, "WARNING", StringComparison.OrdinalIgnoreCase));
+
+    private int DegradationOkCount =>
+        DegradationHealth.Count(x => string.Equals(x.Severity, "OK", StringComparison.OrdinalIgnoreCase));
+
+    private static string GetDegradationSeverityClass(string? severity)
+    {
+        if (string.Equals(severity, "ERROR", StringComparison.OrdinalIgnoreCase))
+            return "shipment-degradation-pill error";
+
+        if (string.Equals(severity, "WARNING", StringComparison.OrdinalIgnoreCase))
+            return "shipment-degradation-pill warning";
+
+        return "shipment-degradation-pill ok";
+    }
+
+    private static string FormatDecimal(decimal? value)
+    {
+        if (!value.HasValue)
+            return "-";
+
+        return value.Value.ToString("0.####");
+    }
+}

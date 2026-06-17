@@ -1,0 +1,381 @@
+@page "/quotes"
+@rendermode InteractiveServer
+@inject IQuoteService QuoteService
+@inject NavigationManager Nav
+
+<PageTitle>Quotes</PageTitle>
+
+<style>
+    .quote-list-shell {
+        padding: 12px 16px 24px 16px;
+    }
+
+    .quote-list-titlebar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+    }
+
+    .quote-list-titlebar h3 {
+        margin: 0;
+        color: #0f5132;
+        font-weight: 800;
+    }
+
+    .quote-list-toolbar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+        padding: 10px;
+        background: #e7f8ed;
+        border: 1px solid #b9dfc6;
+    }
+
+    .quote-list-search {
+        width: 360px;
+        max-width: 100%;
+    }
+
+    .quote-list-table-wrap {
+        border: 1px solid #b8c8bd;
+        background: #ffffff;
+        overflow-x: auto;
+    }
+
+    table.quote-list-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+    }
+
+    .quote-list-table th {
+        background: #0f6632;
+        color: #ffffff;
+        padding: 8px 8px;
+        text-align: left;
+        font-size: 11px;
+        white-space: nowrap;
+        border-right: 1px solid rgba(255,255,255,0.22);
+    }
+
+    .quote-list-table th.sortable {
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .quote-list-table td {
+        padding: 8px 8px;
+        border-top: 1px solid #dde5df;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    .quote-list-table tbody tr:hover td {
+        background: #f6fbf7;
+    }
+
+    .quote-list-status {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: #eef5fb;
+        border: 1px solid #b7c9dc;
+        color: #174a7c;
+        font-weight: 700;
+        font-size: 11px;
+    }
+
+    .quote-list-status.converted,
+    .quote-list-status.complete {
+        background: #e7f8ed;
+        border-color: #a8d5b5;
+        color: #0f5132;
+    }
+
+    .quote-list-actions {
+        display: flex;
+        gap: 6px;
+        justify-content: flex-end;
+    }
+
+    .quote-list-actions button,
+    .quote-list-toolbar button {
+        border: 1px solid #b7c4d2;
+        background: #ffffff;
+        color: #174a7c;
+        border-radius: 999px;
+        padding: 5px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .quote-list-actions button:hover,
+    .quote-list-toolbar button:hover {
+        background: #eef5fb;
+    }
+
+    .quote-list-money {
+        text-align: right;
+    }
+
+    .quote-list-muted {
+        color: #6b7280;
+    }
+</style>
+
+<div class="quote-list-shell">
+    <div class="quote-list-titlebar">
+        <h3>Quotes</h3>
+    </div>
+
+    <div class="quote-list-toolbar">
+        <input class="erp-header-field quote-list-search"
+               @bind="Filter.SearchText"
+               @bind:event="oninput"
+               placeholder="Search estimate, quote, customer, project, state, estimator, status..." />
+
+        <button @onclick="SearchAsync">Search</button>
+        <button @onclick="NewQuote">New Quote</button>
+    </div>
+
+    @if (Loading)
+    {
+        <p>Loading...</p>
+    }
+    else if (!SortedQuotes.Any())
+    {
+        <p class="quote-list-muted">No quotes found.</p>
+    }
+    else
+    {
+        <div class="quote-list-table-wrap">
+            <table class="quote-list-table">
+                <thead>
+                    <tr>
+                        <th class="sortable" @onclick='() => SortBy("QUOTE")'>Quote / Estimate # @SortIndicator("QUOTE")</th>
+                        <th class="sortable" @onclick='() => SortBy("CUSTOMER")'>Customer @SortIndicator("CUSTOMER")</th>
+                        <th class="sortable" @onclick='() => SortBy("PROJECT")'>Project @SortIndicator("PROJECT")</th>
+                        <th class="sortable" @onclick='() => SortBy("STATE")'>State @SortIndicator("STATE")</th>
+                        <th class="sortable" @onclick='() => SortBy("ESTIMATOR")'>Estimator @SortIndicator("ESTIMATOR")</th>
+                        <th class="sortable" @onclick='() => SortBy("STATUS")'>Status @SortIndicator("STATUS")</th>
+                        <th class="sortable" @onclick='() => SortBy("DATE")'>Quote Date @SortIndicator("DATE")</th>
+                        <th class="sortable" @onclick='() => SortBy("UPDATED")'>Updated @SortIndicator("UPDATED")</th>
+                        <th class="sortable quote-list-money" @onclick='() => SortBy("TOTAL")'>Total @SortIndicator("TOTAL")</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var row in SortedQuotes)
+                    {
+                        <tr>
+                            <td>@DisplayQuoteEstimate(row)</td>
+                            <td>@Display(row.CustomerName)</td>
+                            <td>@Display(row.ProjectName ?? row.EstimateDescription)</td>
+                            <td>@Display(row.State)</td>
+                            <td>@Display(row.Estimator)</td>
+                            <td>
+                                <span class="@StatusClass(row.Status)">
+                                    @Display(row.Status)
+                                </span>
+                            </td>
+                            <td>@FormatDate(row.QuoteDate)</td>
+                            <td>@FormatDateTime(row.UpdatedAt)</td>
+                            <td class="quote-list-money">@FormatMoney(row.GrandTotal)</td>
+                            <td>
+                                <div class="quote-list-actions">
+                                    <button @onclick='() => OpenQuote(row.QuoteId)'>Open</button>
+                                    <button @onclick='() => PrintQuote(row.QuoteId)'>Print</button>
+                                    <button @onclick='() => ApplyCustomerPO(row.QuoteId)'>Apply PO</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private bool Loading = true;
+
+    private QuoteFilterDto Filter = new();
+
+    private List<QuoteListItemDto> Quotes = new();
+
+    private string CurrentSort = "UPDATED";
+    private bool SortAscending = false;
+
+    private IEnumerable<QuoteListItemDto> SortedQuotes
+    {
+        get
+        {
+            IEnumerable<QuoteListItemDto> query = Quotes;
+
+            query = CurrentSort switch
+            {
+                "ESTIMATE" =>
+                    SortAscending
+                        ? query.OrderBy(x => !string.IsNullOrWhiteSpace(x.EstimateNumber) ? x.EstimateNumber : x.QuoteNumber)
+                        : query.OrderByDescending(x => !string.IsNullOrWhiteSpace(x.EstimateNumber) ? x.EstimateNumber : x.QuoteNumber),
+
+                "QUOTE" =>
+                    SortAscending
+                        ? query.OrderBy(x => !string.IsNullOrWhiteSpace(x.EstimateNumber) ? x.EstimateNumber : x.QuoteNumber)
+                        : query.OrderByDescending(x => !string.IsNullOrWhiteSpace(x.EstimateNumber) ? x.EstimateNumber : x.QuoteNumber),
+
+                "CUSTOMER" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.CustomerName)
+                        : query.OrderByDescending(x => x.CustomerName),
+
+                "PROJECT" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.ProjectName ?? x.EstimateDescription)
+                        : query.OrderByDescending(x => x.ProjectName ?? x.EstimateDescription),
+
+                "STATE" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.State)
+                        : query.OrderByDescending(x => x.State),
+
+                "ESTIMATOR" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.Estimator)
+                        : query.OrderByDescending(x => x.Estimator),
+
+                "STATUS" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.Status)
+                        : query.OrderByDescending(x => x.Status),
+
+                "DATE" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.QuoteDate)
+                        : query.OrderByDescending(x => x.QuoteDate),
+
+                "UPDATED" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.UpdatedAt)
+                        : query.OrderByDescending(x => x.UpdatedAt),
+
+                "TOTAL" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.GrandTotal)
+                        : query.OrderByDescending(x => x.GrandTotal),
+
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortBy(string column)
+    {
+        if (string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        Loading = true;
+
+        try
+        {
+            Quotes = await QuoteService.GetQuotesAsync(Filter);
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private void OpenQuote(long quoteId)
+    {
+        Nav.NavigateTo($"/quotes/spreadsheet-workspace/{quoteId}");
+    }
+
+    private void PrintQuote(long quoteId)
+    {
+        Nav.NavigateTo($"/quotes/print/{quoteId}");
+    }
+
+    private void ApplyCustomerPO(long quoteId)
+    {
+        Nav.NavigateTo($"/quotes/{quoteId}/po-reconciliation");
+    }
+    private void NewQuote()
+    {
+        Nav.NavigateTo("/quotes/spreadsheet-workspace");
+    }
+
+    private static string DisplayQuoteEstimate(QuoteListItemDto row)
+    {
+        if (!string.IsNullOrWhiteSpace(row.EstimateNumber))
+            return row.EstimateNumber;
+
+        if (!string.IsNullOrWhiteSpace(row.QuoteNumber))
+            return row.QuoteNumber;
+
+        return "-";
+    }
+    private static string Display(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private static string FormatDate(DateTime? value)
+    {
+        return value.HasValue ? value.Value.ToString("MM/dd/yyyy") : "-";
+    }
+
+    private static string FormatDateTime(DateTime? value)
+    {
+        return value.HasValue ? value.Value.ToString("MM/dd/yyyy h:mm tt") : "-";
+    }
+
+    private static string FormatMoney(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("C") : "-";
+    }
+
+    private static string StatusClass(string? status)
+    {
+        var normalized = (status ?? "").Trim().ToUpperInvariant();
+
+        return normalized switch
+        {
+            "CONVERTED" => "quote-list-status converted",
+            "COMPLETE" => "quote-list-status complete",
+            "COMPLETED" => "quote-list-status complete",
+            _ => "quote-list-status"
+        };
+    }
+}

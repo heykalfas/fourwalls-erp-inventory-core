@@ -1,0 +1,541 @@
+@page "/purchaseorders/{PurchaseOrderHeaderId:long}"
+@rendermode InteractiveServer
+@inject PurchaseOrderService PurchaseOrderService
+@inject IReceivingService ReceivingService
+@inject NavigationManager Nav
+
+<PageTitle>Purchase Order Detail</PageTitle>
+
+@if (Header is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <h3>Purchase Order @Header.PurchaseOrderNumber</h3>
+
+    @if (!string.IsNullOrWhiteSpace(Message))
+    {
+        <div style="@GetMessageStyle()">
+            @Message
+        </div>
+    }
+
+    <div style="border:1px solid #ddd; padding:16px; border-radius:8px; margin-bottom:20px;">
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+            <div>
+                <label><strong>Vendor</strong></label><br />
+                <input @bind="Header.VendorName" disabled="@IsLocked" style="width:100%;" />
+            </div>
+
+            <div>
+                <label><strong>Vendor Invoice</strong></label><br />
+                <input @bind="Header.VendorInvoiceNumber" disabled="@IsLocked" style="width:100%;" />
+            </div>
+
+            <div>
+                <label><strong>Order Date</strong></label><br />
+                <input type="date" @bind="Header.OrderDate" disabled="@IsLocked" style="width:100%;" />
+            </div>
+
+            <div>
+                <label><strong>Expected Date</strong></label><br />
+                <input type="date" @bind="Header.ExpectedDate" disabled="@IsLocked" style="width:100%;" />
+            </div>
+
+            <div>
+                <label><strong>Status</strong></label><br />
+                <span style="@GetStatusStyle(Header.Status)">
+                    @Header.Status
+                </span>
+            </div>
+
+            <div>
+                <label><strong>Totals</strong></label><br />
+                Ordered: @FormatQty(TotalOrdered)
+                &nbsp; Received: @FormatQty(TotalReceived)
+                &nbsp; Outstanding: @FormatQty(TotalOutstanding)
+            </div>
+
+            <div style="grid-column: span 3;">
+                <label><strong>Notes</strong></label><br />
+                <input @bind="Header.Notes" disabled="@IsLocked" style="width:100%;" />
+            </div>
+        </div>
+
+        <div style="margin-top:16px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button @onclick="BackToList">Back to Purchase Orders</button>
+
+            @if (!IsLocked)
+            {
+                <button @onclick="SaveHeaderAsync">Save Header</button>
+                <button @onclick='() => SetStatusAsync("OPEN")'>Mark Open</button>
+
+                <button @onclick="CreateReceivingAsync" disabled="@(TotalOutstanding <= 0)">
+                    Create Receiving
+                </button>
+
+                <button @onclick='() => SetStatusAsync("CANCELLED")'>Cancel PO</button>
+            }
+
+            @if (Header.Status == "OPEN" || Header.Status == "PARTIAL" || Header.Status == "RECEIVED")
+            {
+                <button @onclick='() => SetStatusAsync("CLOSED")'>Close PO</button>
+            }
+        </div>
+    </div>
+
+    @if (!IsLocked)
+    {
+        <h4>Add Purchase Order Line</h4>
+
+        <div style="border:1px solid #ddd; padding:16px; border-radius:8px; margin-bottom:20px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px;">
+                <div>
+                    <label>SKU *</label><br />
+                    <input @bind="NewLine.SKU" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Product</label><br />
+                    <input @bind="NewLine.Product" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Description</label><br />
+                    <input @bind="NewLine.Description" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Location</label><br />
+                    <select @bind="NewLine.LocationCode" style="width:100%;">
+                        <option>MAIN</option>
+                        <option>PRODUCTION</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label>Quantity Ordered *</label><br />
+                    <input @bind="NewLine.QuantityOrdered" style="width:100%;" />
+                </div>
+
+                <div>
+                    <label>Unit Cost</label><br />
+                    <input @bind="NewLine.UnitCost" style="width:100%;" />
+                </div>
+
+                <div style="grid-column: span 3;">
+                    <label>Notes</label><br />
+                    <input @bind="NewLine.Notes" style="width:100%;" />
+                </div>
+            </div>
+
+            <div style="margin-top:12px;">
+                <button @onclick="AddLineAsync">Add Line</button>
+            </div>
+        </div>
+    }
+
+    <h4>Purchase Order Lines</h4>
+
+    @if (Lines.Count == 0)
+    {
+        <p>No purchase order lines found.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.SKU))'>SKU</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.Product))'>Product</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.Description))'>Description</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.LocationCode))'>Location</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.QuantityOrdered))'>Ordered</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.QuantityReceived))'>Received</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.QuantityOutstanding))'>Outstanding</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.UnitCost))'>Unit Cost</th>
+                    <th @onclick='() => SortLinesBy(nameof(PurchaseOrderLineDto.LineStatus))'>Line Status</th>
+                    <th>Notes</th>
+                    @if (!IsLocked)
+                    {
+                        <th>Action</th>
+                    }
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in Lines)
+                {
+                    <tr>
+                        <td>@row.SKU</td>
+                        <td>@row.Product</td>
+                        <td>@row.Description</td>
+                        <td>@row.LocationCode</td>
+                        <td>@FormatQty(row.QuantityOrdered)</td>
+                        <td>@FormatQty(row.QuantityReceived)</td>
+                        <td>@FormatQty(row.QuantityOutstanding)</td>
+                        <td>@(row.UnitCost.HasValue ? row.UnitCost.Value.ToString("C") : "")</td>
+                        <td>
+                            <span style="@GetLineStatusStyle(row.LineStatus)">
+                                @row.LineStatus
+                            </span>
+                        </td>
+                        <td>@row.Notes</td>
+
+                        @if (!IsLocked)
+                        {
+                            <td>
+                                <button @onclick="() => DeleteLineAsync(row)">
+                                    Delete
+                                </button>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h4 style="margin-top:24px;">Receiving History</h4>
+
+    @if (ReceivingHistory.Count == 0)
+    {
+        <p>No receiving history found for this purchase order.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.ReceivingNumber))'>Receiving #</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.ReceivedDate))'>Date</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.ReceivingStatus))'>Status</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.SKU))'>SKU</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.Product))'>Product</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.QuantityOrdered))'>Ordered</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.QuantityReceived))'>Received</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.QuantityOutstanding))'>Outstanding</th>
+                    <th @onclick='() => SortReceivingBy(nameof(PurchaseOrderReceivingHistoryDto.LineStatus))'>Line Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var row in ReceivingHistory)
+                {
+                    <tr>
+                        <td>@row.ReceivingNumber</td>
+                        <td>@(row.ReceivedDate.HasValue ? row.ReceivedDate.Value.ToString("MM/dd/yyyy") : "")</td>
+                        <td>
+                            <span style="@GetReceivingStatusStyle(row.ReceivingStatus)">
+                                @row.ReceivingStatus
+                            </span>
+                        </td>
+                        <td>@row.SKU</td>
+                        <td>@row.Product</td>
+                        <td>@FormatQty(row.QuantityOrdered)</td>
+                        <td>@FormatQty(row.QuantityReceived)</td>
+                        <td>@FormatQty(row.QuantityOutstanding)</td>
+                        <td>
+                            <span style="@GetLineStatusStyle(row.LineStatus)">
+                                @row.LineStatus
+                            </span>
+                        </td>
+                        <td>
+                            <button @onclick="() => OpenReceiving(row.ReceivingHeaderId)">
+                                Open
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [Parameter] public long PurchaseOrderHeaderId { get; set; }
+
+    private PurchaseOrderHeaderDto? Header;
+    private List<PurchaseOrderLineDto> Lines = new();
+    private List<PurchaseOrderReceivingHistoryDto> ReceivingHistory = new();
+    private PurchaseOrderLineDto NewLine = new();
+
+    private string Message = "";
+    private bool IsError = false;
+
+    private bool LineSortAscending = true;
+    private string LineSortColumn = nameof(PurchaseOrderLineDto.SKU);
+
+    private bool ReceivingSortAscending = false;
+    private string ReceivingSortColumn = nameof(PurchaseOrderReceivingHistoryDto.ReceivingHeaderId);
+
+    private bool IsLocked => Header?.Status == "CLOSED" || Header?.Status == "CANCELLED";
+
+    private decimal TotalOrdered => Lines.Sum(x => x.QuantityOrdered);
+    private decimal TotalReceived => Lines.Sum(x => x.QuantityReceived);
+    private decimal TotalOutstanding => Lines.Sum(x => x.QuantityOutstanding);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Header = await PurchaseOrderService.GetPurchaseOrderHeaderAsync(PurchaseOrderHeaderId);
+        Lines = await PurchaseOrderService.GetPurchaseOrderLinesAsync(PurchaseOrderHeaderId);
+        ReceivingHistory = await PurchaseOrderService.GetPurchaseOrderReceivingHistoryAsync(PurchaseOrderHeaderId);
+
+        ApplyLineSort();
+        ApplyReceivingSort();
+
+        NewLine = new PurchaseOrderLineDto
+        {
+            PurchaseOrderHeaderId = PurchaseOrderHeaderId,
+            LocationCode = "MAIN",
+            QuantityOrdered = 0
+        };
+    }
+
+    private async Task SaveHeaderAsync()
+    {
+        ClearMessage();
+
+        if (Header is null)
+        {
+            SetError("Purchase order header could not be loaded.");
+            return;
+        }
+
+        var error = await PurchaseOrderService.UpdatePurchaseOrderAsync(Header);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess("Purchase order header saved.");
+
+        await LoadAsync();
+    }
+
+    private async Task AddLineAsync()
+    {
+        ClearMessage();
+
+        NewLine.PurchaseOrderHeaderId = PurchaseOrderHeaderId;
+
+        var error = await PurchaseOrderService.AddPurchaseOrderLineAsync(NewLine);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess($"Added PO line {NewLine.SKU}.");
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteLineAsync(PurchaseOrderLineDto line)
+    {
+        ClearMessage();
+
+        var error = await PurchaseOrderService.DeletePurchaseOrderLineAsync(line.PurchaseOrderLineId);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess($"Deleted PO line {line.SKU}.");
+
+        await LoadAsync();
+    }
+
+    private async Task SetStatusAsync(string status)
+    {
+        ClearMessage();
+
+        var error = await PurchaseOrderService.SetPurchaseOrderStatusAsync(PurchaseOrderHeaderId, status);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess($"Purchase order status changed to {status}.");
+
+        await LoadAsync();
+    }
+
+    private async Task CreateReceivingAsync()
+    {
+        ClearMessage();
+
+        var receivingId = await ReceivingService.CreateReceivingFromPurchaseOrderAsync(PurchaseOrderHeaderId);
+
+        if (receivingId is null)
+        {
+            SetError("Could not create receiving from this purchase order.");
+            return;
+        }
+
+        Nav.NavigateTo($"/receiving/{receivingId}");
+    }
+
+    private void BackToList()
+    {
+        Nav.NavigateTo("/purchaseorders");
+    }
+
+    private void OpenReceiving(long receivingHeaderId)
+    {
+        Nav.NavigateTo($"/receiving/{receivingHeaderId}");
+    }
+
+    private void SortLinesBy(string column)
+    {
+        if (LineSortColumn == column)
+        {
+            LineSortAscending = !LineSortAscending;
+        }
+        else
+        {
+            LineSortColumn = column;
+            LineSortAscending = true;
+        }
+
+        ApplyLineSort();
+    }
+
+    private void SortReceivingBy(string column)
+    {
+        if (ReceivingSortColumn == column)
+        {
+            ReceivingSortAscending = !ReceivingSortAscending;
+        }
+        else
+        {
+            ReceivingSortColumn = column;
+            ReceivingSortAscending = true;
+        }
+
+        ApplyReceivingSort();
+    }
+
+    private void ApplyLineSort()
+    {
+        Func<PurchaseOrderLineDto, object?> keySelector = LineSortColumn switch
+        {
+            nameof(PurchaseOrderLineDto.SKU) => x => x.SKU,
+            nameof(PurchaseOrderLineDto.Product) => x => x.Product,
+            nameof(PurchaseOrderLineDto.Description) => x => x.Description,
+            nameof(PurchaseOrderLineDto.LocationCode) => x => x.LocationCode,
+            nameof(PurchaseOrderLineDto.QuantityOrdered) => x => x.QuantityOrdered,
+            nameof(PurchaseOrderLineDto.QuantityReceived) => x => x.QuantityReceived,
+            nameof(PurchaseOrderLineDto.QuantityOutstanding) => x => x.QuantityOutstanding,
+            nameof(PurchaseOrderLineDto.UnitCost) => x => x.UnitCost,
+            nameof(PurchaseOrderLineDto.LineStatus) => x => x.LineStatus,
+            _ => x => x.SKU
+        };
+
+        Lines = LineSortAscending
+            ? Lines.OrderBy(keySelector).ToList()
+            : Lines.OrderByDescending(keySelector).ToList();
+    }
+
+    private void ApplyReceivingSort()
+    {
+        Func<PurchaseOrderReceivingHistoryDto, object?> keySelector = ReceivingSortColumn switch
+        {
+            nameof(PurchaseOrderReceivingHistoryDto.ReceivingNumber) => x => x.ReceivingNumber,
+            nameof(PurchaseOrderReceivingHistoryDto.ReceivedDate) => x => x.ReceivedDate,
+            nameof(PurchaseOrderReceivingHistoryDto.ReceivingStatus) => x => x.ReceivingStatus,
+            nameof(PurchaseOrderReceivingHistoryDto.SKU) => x => x.SKU,
+            nameof(PurchaseOrderReceivingHistoryDto.Product) => x => x.Product,
+            nameof(PurchaseOrderReceivingHistoryDto.QuantityOrdered) => x => x.QuantityOrdered,
+            nameof(PurchaseOrderReceivingHistoryDto.QuantityReceived) => x => x.QuantityReceived,
+            nameof(PurchaseOrderReceivingHistoryDto.QuantityOutstanding) => x => x.QuantityOutstanding,
+            nameof(PurchaseOrderReceivingHistoryDto.LineStatus) => x => x.LineStatus,
+            _ => x => x.ReceivingHeaderId
+        };
+
+        ReceivingHistory = ReceivingSortAscending
+            ? ReceivingHistory.OrderBy(keySelector).ToList()
+            : ReceivingHistory.OrderByDescending(keySelector).ToList();
+    }
+
+    private void ClearMessage()
+    {
+        Message = "";
+        IsError = false;
+    }
+
+    private void SetSuccess(string message)
+    {
+        Message = message;
+        IsError = false;
+    }
+
+    private void SetError(string message)
+    {
+        Message = message;
+        IsError = true;
+    }
+
+    private string GetMessageStyle()
+    {
+        return IsError
+            ? "background:#f8d7da; border:1px solid #f5c2c7; padding:8px; margin-bottom:12px;"
+            : "background:#d1e7dd; border:1px solid #badbcc; padding:8px; margin-bottom:12px;";
+    }
+
+    private string FormatQty(decimal value)
+    {
+        return value.ToString("N0");
+    }
+
+    private string GetStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "DRAFT" => "background:#e2e3e5; padding:4px 8px; border-radius:4px;",
+            "OPEN" => "background:#cfe2ff; padding:4px 8px; border-radius:4px;",
+            "PARTIAL" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "RECEIVED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "CLOSED" => "background:#212529; color:white; padding:4px 8px; border-radius:4px;",
+            "CANCELLED" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+
+    private string GetReceivingStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "DRAFT" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "POSTED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "CANCELLED" => "background:#e2e3e5; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+
+    private string GetLineStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "OPEN" => "background:#cfe2ff; padding:4px 8px; border-radius:4px;",
+            "PARTIAL" => "background:#fff3cd; padding:4px 8px; border-radius:4px;",
+            "FULLY RECEIVED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "CLOSED" => "background:#212529; color:white; padding:4px 8px; border-radius:4px;",
+            _ => ""
+        };
+    }
+}

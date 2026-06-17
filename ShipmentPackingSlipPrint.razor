@@ -1,0 +1,547 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+<style>
+    .packing-slip-print-area {
+        display: none;
+    }
+
+    @@media print {
+        body * {
+            visibility: hidden;
+        }
+
+        .packing-slip-print-area,
+        .packing-slip-print-area * {
+            visibility: visible;
+        }
+
+        .packing-slip-print-area {
+            display: block !important;
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            padding: 22px;
+            background: #ffffff;
+            color: #111111;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 12px;
+        }
+
+        .packing-slip-page {
+            page-break-after: auto;
+        }
+
+        .packing-slip-header {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+            border-bottom: 3px solid #111111;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+        }
+
+        .packing-slip-company {
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .packing-slip-title {
+            font-size: 22px;
+            font-weight: 900;
+            text-align: right;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+        }
+
+        .packing-slip-meta-right {
+            text-align: right;
+        }
+
+        .packing-slip-section-title {
+            font-size: 14px;
+            font-weight: 900;
+            text-transform: uppercase;
+            border-bottom: 1px solid #777777;
+            padding-bottom: 4px;
+            margin-top: 14px;
+            margin-bottom: 8px;
+        }
+
+        .packing-slip-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px 18px;
+            margin-bottom: 12px;
+        }
+
+        .packing-slip-label {
+            font-size: 10px;
+            color: #555555;
+            text-transform: uppercase;
+            font-weight: 800;
+            margin-bottom: 2px;
+        }
+
+        .packing-slip-value {
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .packing-slip-note-box {
+            border: 1px solid #999999;
+            padding: 8px;
+            margin: 10px 0;
+            background: #f5f5f5;
+            font-weight: 700;
+        }
+
+        .packing-slip-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+        }
+
+        .packing-slip-table th,
+        .packing-slip-table td {
+            border: 1px solid #333333;
+            padding: 6px;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .packing-slip-table th {
+            background: #e6e6e6;
+            font-weight: 900;
+            text-transform: uppercase;
+            font-size: 10px;
+        }
+
+        .packing-slip-line-primary {
+            font-weight: 800;
+        }
+
+        .packing-slip-line-secondary {
+            color: #555555;
+            font-size: 10px;
+            margin-top: 2px;
+        }
+
+        .packing-slip-footer {
+            margin-top: 18px;
+            border-top: 1px solid #999999;
+            padding-top: 8px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+            font-size: 11px;
+        }
+
+        .packing-slip-signature-row {
+            margin-top: 28px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        .packing-slip-signature-line {
+            border-top: 1px solid #111111;
+            padding-top: 4px;
+            font-size: 11px;
+        }
+    }
+</style>
+
+<div class="packing-slip-print-area">
+    <div class="packing-slip-page">
+        @if (Header is null)
+        {
+            <div>Loading packing slip...</div>
+        }
+        else
+        {
+            <div class="packing-slip-header">
+                <div>
+                    <div class="packing-slip-company">4Walls</div>
+                    <div>Customer Order Fulfillment</div>
+                </div>
+
+                <div class="packing-slip-meta-right">
+                    <div class="packing-slip-title">Packing Slip</div>
+                    <div><strong>Shipment:</strong> @DisplayText(Header.ShipmentNumber)</div>
+                    <div><strong>Printed:</strong> @DateTime.Now.ToString("MM/dd/yyyy")</div>
+                </div>
+            </div>
+
+            <div class="packing-slip-section-title">Shipment Information</div>
+
+            <div class="packing-slip-grid">
+                <div>
+                    <div class="packing-slip-label">Shipment Status</div>
+                    <div class="packing-slip-value">@Header.Status</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Ship Date</div>
+                    <div class="packing-slip-value">@(Header.ShipDate.HasValue ? Header.ShipDate.Value.ToString("MM/dd/yyyy") : "")</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Carrier</div>
+                    <div class="packing-slip-value">@Header.Carrier</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Tracking</div>
+                    <div class="packing-slip-value">@Header.TrackingNumber</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Customer</div>
+                    <div class="packing-slip-value">@DisplayText(Header.CustomerName)</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Sales Order</div>
+                    <div class="packing-slip-value">@DisplayText(Header.SalesOrderNumber)</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Production Order</div>
+                    <div class="packing-slip-value">@DisplayText(Header.ProductionOrderNumber)</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Quote</div>
+                    <div class="packing-slip-value">@DisplayText(Header.QuoteNumber)</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Project</div>
+                    <div class="packing-slip-value">@DisplayText(Header.ProjectName)</div>
+                </div>
+
+                <div>
+                    <div class="packing-slip-label">Customer PO</div>
+                    <div class="packing-slip-value">@DisplayText(Header.CustomerPONumber)</div>
+                </div>
+            </div>
+
+            <div class="packing-slip-note-box">
+                @(GateStatus?.GateMessage ?? "Shipment gate status unavailable.")
+            </div>
+
+            <div class="packing-slip-section-title">Shipped Items</div>
+
+            @if (Lines.Count == 0)
+            {
+                <div>No shipment lines were found.</div>
+            }
+            else
+            {
+                <table class="packing-slip-table">
+                    <thead>
+                        <tr>
+                            <th>Line</th>
+                            <th>Design / SKU</th>
+                            <th>Design Name</th>
+                            <th>Product</th>
+                            <th>Substrate</th>
+                            <th>Size / SqFt</th>
+                            <th>Qty Shipped</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var line in Lines)
+                        {
+                            <tr>
+                                <td>@line.DisplayLineNo</td>
+
+                                <td>
+                                    <div class="packing-slip-line-primary">@line.DesignCode</div>
+                                    @if (!string.IsNullOrWhiteSpace(line.InventoryItemCode))
+                                    {
+                                        <div class="packing-slip-line-secondary">Inventory: @line.InventoryItemCode</div>
+                                    }
+                                </td>
+
+                                <td>@line.DesignName</td>
+
+                                <td>
+                                    <div class="packing-slip-line-primary">@line.ProductType</div>
+                                    @if (!string.IsNullOrWhiteSpace(line.FinishedProduct))
+                                    {
+                                        <div class="packing-slip-line-secondary">@line.FinishedProduct</div>
+                                    }
+                                </td>
+
+                                <td>@line.Substrate</td>
+
+                                <td>@FormatSize(line)</td>
+
+                                <td>@FormatQty(line.QtyShipped)</td>
+
+                                <td>@line.Notes</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <div class="packing-slip-signature-row">
+                <div class="packing-slip-signature-line">Packed By / Date</div>
+                <div class="packing-slip-signature-line">Checked By / Date</div>
+            </div>
+
+            <div class="packing-slip-footer">
+                <div>
+                    This packing slip reflects the customer-facing shipped order lines.
+                </div>
+                <div style="text-align:right;">
+                    Shipment @DisplayText(Header.ShipmentNumber)
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private static string DisplayText(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    [Parameter]
+    public long ShipmentId { get; set; }
+
+    private PackingSlipHeader? Header;
+    private PackingSlipGateStatus? GateStatus;
+    private List<PackingSlipLine> Lines = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        Header = null;
+        GateStatus = null;
+        Lines = new();
+
+        if (ShipmentId <= 0)
+            return;
+
+        using var conn = GetConnection();
+
+        const string headerSql = @"
+SELECT
+    sh.ShipmentId,
+    sh.ShipmentNumber,
+    sh.Status,
+    sh.ShipDate,
+    sh.Carrier,
+    sh.TrackingNumber,
+    sh.ShippingNotes,
+    so.SalesOrderNumber,
+    CustomerName =
+        COALESCE
+        (
+            NULLIF(soh.CustomerName, ''),
+            NULLIF(c.CustomerName, ''),
+            CONVERT(VARCHAR(50), so.CustomerId)
+        ),
+    so.CustomerPONumber,
+    QuoteNumber =
+        COALESCE
+        (
+            NULLIF(so.QuoteNumber, ''),
+            NULLIF(soh.QuoteNumber, ''),
+            NULLIF(sqh.QuoteNumber, ''),
+            NULLIF(q.EstimateNumber, ''),
+            CASE
+                WHEN so.SpreadsheetQuoteId IS NOT NULL
+                    THEN CONCAT('SQ-', RIGHT('000000' + CONVERT(VARCHAR(20), so.SpreadsheetQuoteId), 6))
+                ELSE NULL
+            END
+        ),
+    ProjectName =
+        COALESCE
+        (
+            NULLIF(so.ProjectName, ''),
+            NULLIF(soh.ProjectName, '')
+        ),
+    po.ProductionOrderNumber
+FROM dbo.Shipment sh
+LEFT JOIN dbo.SalesOrder so
+    ON so.SalesOrderId = sh.SalesOrderId
+LEFT JOIN dbo.SalesOrderHeader soh
+    ON soh.SalesOrderId = so.SalesOrderId
+LEFT JOIN dbo.Customer c
+    ON c.CustomerId = so.CustomerId
+LEFT JOIN dbo.SpreadsheetQuoteHeader sqh
+    ON sqh.SpreadsheetQuoteId = so.SpreadsheetQuoteId
+LEFT JOIN dbo.Quote q
+    ON q.QuoteId = so.QuoteId
+LEFT JOIN dbo.ProductionOrder po
+    ON po.ProductionOrderId = sh.ProductionOrderId
+WHERE sh.ShipmentId = @ShipmentId;
+";
+
+        Header =
+            await conn.QueryFirstOrDefaultAsync<PackingSlipHeader>(
+                headerSql,
+                new { ShipmentId });
+
+        Lines =
+            (await conn.QueryAsync<PackingSlipLine>(
+                "dbo.usp_ShipmentCustomerLines_Get",
+                new { ShipmentId },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .ToList();
+
+        if (Header?.ProductionOrderId is not null && Header.ProductionOrderId > 0)
+        {
+            GateStatus =
+                await conn.QueryFirstOrDefaultAsync<PackingSlipGateStatus>(
+                    "dbo.usp_ProductionShipmentGate_GetStatus",
+                    new { Header.ProductionOrderId },
+                    commandType: System.Data.CommandType.StoredProcedure);
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string FormatQty(decimal? value)
+    {
+        return value.HasValue
+            ? value.Value.ToString("N2")
+            : "";
+    }
+
+    private static string FormatSize(PackingSlipLine line)
+    {
+        var hasWidth = line.WidthIn.HasValue;
+        var hasHeight = line.HeightIn.HasValue;
+        var hasSqFt = line.SqFt.HasValue;
+
+        if (hasWidth && hasHeight && hasSqFt)
+        {
+            return $"{line.WidthIn!.Value:N2} in x {line.HeightIn!.Value:N2} in / {line.SqFt!.Value:N2} sq ft";
+        }
+
+        if (hasWidth && hasHeight)
+        {
+            return $"{line.WidthIn!.Value:N2} in x {line.HeightIn!.Value:N2} in";
+        }
+
+        if (hasSqFt)
+        {
+            return $"{line.SqFt!.Value:N2} sq ft";
+        }
+
+        return "";
+    }
+
+    private sealed class PackingSlipHeader
+    {
+        public long ShipmentId { get; set; }
+        public string? ShipmentNumber { get; set; }
+        public string? Status { get; set; }
+        public DateTime? ShipDate { get; set; }
+        public string? Carrier { get; set; }
+        public string? TrackingNumber { get; set; }
+        public string? ShippingNotes { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? CustomerName { get; set; }
+        public string? CustomerPONumber { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? ProjectName { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? ProductionOrderId { get; set; }
+    }
+
+    private sealed class PackingSlipGateStatus
+    {
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+        public long? LatestMatchingPrintAuditId { get; set; }
+        public string? LatestMatchingPrintedBy { get; set; }
+        public DateTime? LatestMatchingPrintedAt { get; set; }
+        public string? LatestMatchingPrintStatus { get; set; }
+        public bool RequiresAcknowledgement { get; set; }
+        public bool RequiresPacketPrint { get; set; }
+        public bool ShipmentBlocked { get; set; }
+        public string? GateMessage { get; set; }
+    }
+
+    private sealed class PackingSlipLine
+    {
+        public long ShipmentLineId { get; set; }
+        public long ShipmentId { get; set; }
+        public int DisplayLineNo { get; set; }
+        public long? SalesOrderLineId { get; set; }
+        public long? ProductionOrderLineId { get; set; }
+        public long? QuoteLineId { get; set; }
+        public long? SpreadsheetQuoteLineId { get; set; }
+        public string? DesignCode { get; set; }
+        public string? DesignName { get; set; }
+        public string? FinishedProduct { get; set; }
+        public string? ProductType { get; set; }
+        public string? Substrate { get; set; }
+        public string? Brand { get; set; }
+        public decimal? WidthIn { get; set; }
+        public decimal? HeightIn { get; set; }
+        public decimal? SqFt { get; set; }
+        public decimal? QtyOrdered { get; set; }
+        public decimal? QtyShipped { get; set; }
+        public string? ShipmentStatus { get; set; }
+        public string? Notes { get; set; }
+        public string? InventoryItemCode { get; set; }
+        public long? InventoryItemId { get; set; }
+    }
+}

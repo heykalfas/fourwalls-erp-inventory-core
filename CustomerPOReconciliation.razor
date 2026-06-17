@@ -1,0 +1,1048 @@
+@page "/quotes/{QuoteId:long}/po-reconciliation"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+@using System.Data
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Web
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Apply Customer PO</PageTitle>
+
+<style>
+    .po-apply-shell {
+        padding: 16px;
+        background: #eef3f8;
+        min-height: calc(100vh - 40px);
+    }
+
+    .po-apply-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        margin-bottom: 14px;
+    }
+
+    .po-apply-title {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 800;
+        color: #102a43;
+    }
+
+    .po-apply-subtitle {
+        margin-top: 4px;
+        color: #52616b;
+        font-size: 13px;
+    }
+
+    .po-apply-card {
+        background: #ffffff;
+        border: 1px solid #cbd7e3;
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 14px;
+    }
+
+    .po-apply-card-title {
+        font-size: 18px;
+        font-weight: 800;
+        color: #102a43;
+        margin-bottom: 10px;
+    }
+
+    .po-apply-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(180px, 1fr));
+        gap: 10px 14px;
+    }
+
+    .po-apply-field label {
+        display: block;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: #5f6f7a;
+        font-weight: 800;
+        margin-bottom: 4px;
+    }
+
+    .po-apply-input,
+    .po-apply-date {
+        width: 100%;
+        border: 1px solid #a9bccb;
+        border-radius: 999px;
+        padding: 7px 10px;
+        background: #ffffff;
+        min-height: 34px;
+        font-size: 13px;
+        line-height: 1.2;
+        font-family: inherit;
+    }
+
+    .po-apply-textarea {
+        width: 100%;
+        border: 1px solid #a9bccb;
+        border-radius: 8px;
+        padding: 7px 10px;
+        background: #ffffff;
+        min-height: 70px;
+        resize: vertical;
+        font-size: 13px;
+        line-height: 1.2;
+        font-family: inherit;
+    }
+
+    .po-apply-date::-webkit-calendar-picker-indicator {
+        cursor: pointer;
+        margin-right: 2px;
+    }
+
+    .po-apply-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-top: 12px;
+    }
+
+    .po-apply-button {
+        border: 1px solid #9fb5c5;
+        border-radius: 999px;
+        padding: 7px 14px;
+        background: #ffffff;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .po-apply-button:hover {
+        background: #eaf4fb;
+    }
+
+    .po-apply-button-primary {
+        background: #174a7c;
+        border-color: #174a7c;
+        color: #ffffff;
+    }
+
+    .po-apply-button-primary:hover {
+        background: #123b63;
+    }
+
+    .po-apply-button:disabled {
+        opacity: .55;
+        cursor: not-allowed;
+    }
+
+    .po-apply-alert {
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+    }
+
+    .po-apply-alert-error {
+        background: #f8d7da;
+        color: #842029;
+        border: 1px solid #f5c2c7;
+    }
+
+    .po-apply-alert-success {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .po-apply-table-wrap {
+        overflow: auto;
+        border: 1px solid #bdcbd8;
+        border-radius: 8px;
+        background: #ffffff;
+    }
+
+    .po-apply-table {
+        width: 100%;
+        min-width: 1400px;
+        border-collapse: collapse;
+        font-size: 12px;
+    }
+
+    .po-apply-table th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #12632f;
+        color: #ffffff;
+        padding: 8px;
+        text-align: left;
+        white-space: nowrap;
+        border-right: 1px solid #0f4f26;
+    }
+
+    .po-apply-table td {
+        border-right: 1px solid #d7e0e8;
+        border-bottom: 1px solid #d7e0e8;
+        padding: 7px 8px;
+        vertical-align: top;
+        background: #ffffff;
+    }
+
+    .po-apply-table tbody tr:nth-child(even) td {
+        background: #f8fbfd;
+    }
+
+    .po-apply-table tbody tr:hover td {
+        background: #fff8d8;
+    }
+
+    .selected-row td {
+        background: #e7f6ec !important;
+    }
+
+    .status-pill {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 11px;
+        font-weight: 900;
+        white-space: nowrap;
+    }
+
+    .status-ready {
+        background: #d1e7dd;
+        color: #0f5132;
+    }
+
+    .status-outstanding {
+        background: #fff3cd;
+        color: #664d03;
+    }
+
+    .status-default {
+        background: #e7f1ff;
+        color: #084298;
+    }
+
+    .po-apply-small {
+        color: #667085;
+        font-size: 11px;
+        margin-top: 2px;
+    }
+
+    .po-apply-summary {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 12px 0;
+    }
+
+    .po-apply-summary-card {
+        min-width: 125px;
+        border: 1px solid #d7e0e8;
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: #f8fbfd;
+    }
+
+    .po-apply-summary-label {
+        font-size: 11px;
+        color: #5f6f7a;
+        text-transform: uppercase;
+        font-weight: 900;
+    }
+
+    .po-apply-summary-value {
+        font-size: 20px;
+        font-weight: 900;
+        color: #102a43;
+    }
+
+    .po-apply-qty-input {
+        width: 95px;
+        border: 1px solid #a9bccb;
+        border-radius: 6px;
+        padding: 5px 7px;
+        text-align: right;
+    }
+
+    .po-apply-line-notes {
+        min-width: 180px;
+        width: 100%;
+        border: 1px solid #a9bccb;
+        border-radius: 6px;
+        padding: 5px 7px;
+    }
+</style>
+
+<div class="po-apply-shell">
+    <div class="po-apply-header">
+        <div>
+            <h2 class="po-apply-title">Apply Customer PO</h2>
+            <div class="po-apply-subtitle">
+                Enter the returned customer PO, select the quote lines the customer approved, then create the sales order from selected lines only.
+            </div>
+        </div>
+
+        <div class="po-apply-actions" style="margin-top:0;">
+            <button type="button" class="po-apply-button" @onclick="BackToQuote">Back to Quote</button>
+            <button type="button" class="po-apply-button" @onclick="ReloadAsync">Refresh</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="po-apply-alert po-apply-alert-error">@ErrorMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(SuccessMessage))
+    {
+        <div class="po-apply-alert po-apply-alert-success">@SuccessMessage</div>
+    }
+
+    @if (Loading)
+    {
+        <p>Loading quote...</p>
+    }
+    else
+    {
+        <div class="po-apply-card">
+            <div class="po-apply-card-title">Quote</div>
+
+            <div class="po-apply-grid">
+                <div class="po-apply-field">
+                    <label>Quote / Estimate #</label>
+                    <div><strong>@DisplayQuoteEstimate()</strong></div>
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Customer</label>
+                    <div>@Display(Quote?.CustomerName)</div>
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Project</label>
+                    <div>@Display(Quote?.ProjectName)</div>
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Status</label>
+                    <div><span class="status-pill status-ready">@Display(Quote?.Status)</span></div>
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Quote Date</label>
+                    <div>@FormatDate(Quote?.QuoteDate)</div>
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Estimator</label>
+                    <div>@Display(Quote?.Estimator)</div>
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Sales Rep</label>
+                    <div>@Display(Quote?.SalesRep)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="po-apply-card">
+            <div class="po-apply-card-title">Customer PO</div>
+
+            <div class="po-apply-grid">
+                <div class="po-apply-field">
+                    <label>Customer PO #</label>
+                    <input type="text"
+                           class="po-apply-input"
+                           @bind="CustomerPONumber"
+                           @onkeydown="HandlePOKeyDown"
+                           placeholder="Enter returned customer PO #" />
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Customer PO Date</label>
+                    <input type="date"
+                           class="po-apply-date"
+                           value="@CustomerPODateText"
+                           @onchange="OnCustomerPODateChanged" />
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Requested Ship Date</label>
+                    <input type="date"
+                           class="po-apply-date"
+                           value="@RequestedShipDateText"
+                           @onchange="OnRequestedShipDateChanged" />
+                </div>
+
+                <div class="po-apply-field">
+                    <label>Updated By</label>
+                    <input type="text" class="po-apply-input" @bind="CurrentUser" />
+                </div>
+            </div>
+
+            <div class="po-apply-field" style="margin-top:10px;">
+                <label>Notes</label>
+                <textarea class="po-apply-textarea"
+                          @bind="Notes"
+                          placeholder="PO/order notes..."></textarea>
+            </div>
+
+            <div class="po-apply-summary">
+                <div class="po-apply-summary-card">
+                    <div class="po-apply-summary-label">Lines</div>
+                    <div class="po-apply-summary-value">@Lines.Count</div>
+                </div>
+
+                <div class="po-apply-summary-card">
+                    <div class="po-apply-summary-label">Selected</div>
+                    <div class="po-apply-summary-value">@Lines.Count(x => x.IsSelectedForOrder)</div>
+                </div>
+
+                <div class="po-apply-summary-card">
+                    <div class="po-apply-summary-label">Outstanding</div>
+                    <div class="po-apply-summary-value">@Lines.Count(x => !x.IsSelectedForOrder)</div>
+                </div>
+
+                <div class="po-apply-summary-card">
+                    <div class="po-apply-summary-label">Quoted Qty</div>
+                    <div class="po-apply-summary-value">@Lines.Sum(x => x.QuotedQty).ToString("N0")</div>
+                </div>
+
+                <div class="po-apply-summary-card">
+                    <div class="po-apply-summary-label">PO Qty</div>
+                    <div class="po-apply-summary-value">@Lines.Sum(x => x.ReconciledQty).ToString("N0")</div>
+                </div>
+            </div>
+
+            <div class="po-apply-actions">
+                <button type="button" class="po-apply-button" @onclick="SelectAllLines">Select All</button>
+                <button type="button" class="po-apply-button" @onclick="ClearLineSelections">Clear Selections</button>
+
+                <button type="button"
+                        class="po-apply-button po-apply-button-primary"
+                        disabled="@(!CanCreateSalesOrder)"
+                        @onclick="CreateSalesOrderFromSelectedLinesAsync">
+                    Create Sales Order from Selected Lines
+                </button>
+            </div>
+        </div>
+
+        <div class="po-apply-card">
+            <div class="po-apply-card-title">Quote Lines</div>
+
+            <div class="po-apply-table-wrap">
+                <table class="po-apply-table">
+                    <thead>
+                        <tr>
+                            <th>Select</th>
+                            <th>Line</th>
+                            <th>Status</th>
+                            <th>Description</th>
+                            <th>Product</th>
+                            <th>Design</th>
+                            <th>Qty Quoted</th>
+                            <th>PO Qty</th>
+                            <th>Outstanding</th>
+                            <th>Size / SqFt</th>
+                            <th>Price</th>
+                            <th>Parts</th>
+                            <th>Line Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in Lines)
+                        {
+                            <tr class="@(line.IsSelectedForOrder ? "selected-row" : "")">
+                                <td style="text-align:center;">
+                                    <input type="checkbox"
+                                           checked="@line.IsSelectedForOrder"
+                                           @onchange="(args) => ToggleLine(line, args)" />
+                                </td>
+
+                                <td>@line.LineNo</td>
+
+                                <td>
+                                    @if (line.IsSelectedForOrder)
+                                    {
+                                        <span class="status-pill status-ready">@line.ReconciliationLineStatus</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-pill status-outstanding">@line.ReconciliationLineStatus</span>
+                                    }
+                                </td>
+
+                                <td>
+                                    <strong>@Display(line.Description)</strong>
+                                    <div class="po-apply-small">@Display(line.Department)</div>
+                                </td>
+
+                                <td>
+                                    <strong>@Display(line.Product)</strong>
+                                    <div class="po-apply-small">@Display(line.Substrate)</div>
+                                    <div class="po-apply-small">@Display(line.Brand)</div>
+                                </td>
+
+                                <td>
+                                    <strong>@Display(line.Design)</strong>
+                                    <div class="po-apply-small">@Display(line.DesignName)</div>
+                                </td>
+
+                                <td style="text-align:right;">@line.QuotedQty.ToString("N2")</td>
+
+                                <td>
+                                    <input class="po-apply-qty-input"
+                                           type="number"
+                                           step="0.0001"
+                                           min="0"
+                                           max="@line.QuotedQty"
+                                           value="@line.ReconciledQty"
+                                           disabled="@(!line.IsSelectedForOrder)"
+                                           @onchange="(args) => UpdateReconciledQty(line, args)" />
+                                </td>
+
+                                <td style="text-align:right;">@line.OutstandingQty.ToString("N2")</td>
+
+                                <td>
+                                    @if (line.PartsFlag)
+                                    {
+                                        <strong>Multiple Parts</strong>
+                                        <div class="po-apply-small">@Display(line.PartsSummary)</div>
+                                    }
+                                    else
+                                    {
+                                        <span>@line.WidthIn.ToString("N2") x @line.HeightIn.ToString("N2")</span>
+                                        <div class="po-apply-small">@line.SqFt.ToString("N2") sq ft</div>
+                                    }
+                                </td>
+
+                                <td>
+                                    <div>Unit: @line.UnitPrice.ToString("C2")</div>
+                                    <div class="po-apply-small">Ext: @line.ExtendedPrice.ToString("C2")</div>
+                                </td>
+
+                                <td>@(line.PartsFlag ? "Multiple" : "Single")</td>
+
+                                <td>
+                                    <input class="po-apply-line-notes"
+                                           value="@line.Notes"
+                                           placeholder="Line notes..."
+                                           @onchange="(args) => UpdateLineNotes(line, args)" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long QuoteId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private string SuccessMessage = "";
+
+    private QuoteHeaderDto? Quote;
+    private List<QuoteLineSelectionDto> Lines = new();
+
+    private string CustomerPONumber = "";
+    private string CustomerPODateText = DateTime.Today.ToString("yyyy-MM-dd");
+    private string RequestedShipDateText = "";
+    private string Notes = "";
+    private string CurrentUser = "ERP";
+
+    private bool CanCreateSalesOrder =>
+        !string.IsNullOrWhiteSpace(CustomerPONumber)
+        && Lines.Any(x => x.IsSelectedForOrder && x.ReconciledQty > 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        SuccessMessage = "";
+
+        try
+        {
+            await LoadQuoteAsync();
+            await LoadQuoteLinesAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task LoadQuoteAsync()
+    {
+        using var conn = GetConnection();
+
+        const string sql = @"
+SELECT
+    SpreadsheetQuoteId,
+    QuoteNumber,
+    EstimateNumber,
+    CustomerName,
+    ProjectName,
+    QuoteDate,
+    SalesRep,
+    Estimator,
+    Status
+FROM dbo.SpreadsheetQuoteHeader
+WHERE SpreadsheetQuoteId = @QuoteId;
+";
+
+        Quote = await conn.QueryFirstOrDefaultAsync<QuoteHeaderDto>(
+            sql,
+            new { QuoteId });
+
+        if (Quote is null)
+        {
+            throw new InvalidOperationException($"Quote {QuoteId} was not found.");
+        }
+    }
+
+    private async Task LoadQuoteLinesAsync()
+    {
+        using var conn = GetConnection();
+
+        const string sql = @"
+SELECT
+    ql.SpreadsheetQuoteLineId,
+    ql.[LineNo],
+    ql.Description,
+    ql.ProductCode,
+    ql.Design,
+    ql.DesignName,
+    ql.TotalQty AS QuotedQty,
+    CAST(0 AS decimal(18,4)) AS ReconciledQty,
+    CAST(ql.TotalQty AS decimal(18,4)) AS OutstandingQty,
+    CAST('OUTSTANDING' AS nvarchar(50)) AS ReconciliationLineStatus,
+    CAST(NULL AS nvarchar(max)) AS Notes,
+    ql.WidthIn,
+    ql.HeightIn,
+    ql.SqFt,
+    ql.UnitPrice,
+    ql.ExtendedPrice,
+    ql.Department,
+    ql.PromiseRisk,
+    ql.InkType,
+    ql.Coating,
+    ql.PrintSurface,
+    ql.SellUom,
+    ql.Brand,
+    ql.Substrate,
+    ql.Product,
+    ql.PartsFlag,
+    parts.PartsSummary
+FROM dbo.SpreadsheetQuoteLine ql
+OUTER APPLY
+(
+    SELECT
+        STUFF
+        (
+            (
+                SELECT
+                    '; Part ' + CONVERT(varchar(20), p.PartNo)
+                    + ': '
+                    + COALESCE(NULLIF(p.PartDescription, ''), 'Part')
+                    + ' '
+                    + COALESCE(CONVERT(varchar(50), CONVERT(decimal(18,2), p.WidthIn)), '?')
+                    + ' x '
+                    + COALESCE(CONVERT(varchar(50), CONVERT(decimal(18,2), p.HeightIn)), '?')
+                    + ' Qty '
+                    + COALESCE(CONVERT(varchar(50), CONVERT(decimal(18,2), p.PartQuantity)), '?')
+                FROM dbo.SpreadsheetQuoteLinePart p
+                WHERE p.SpreadsheetQuoteLineId = ql.SpreadsheetQuoteLineId
+                ORDER BY p.PartNo, p.SpreadsheetQuoteLinePartId
+                FOR XML PATH(''), TYPE
+            ).value('.', 'nvarchar(max)'),
+            1,
+            2,
+            ''
+        ) AS PartsSummary
+) parts
+WHERE ql.SpreadsheetQuoteId = @QuoteId
+ORDER BY ql.[LineNo], ql.SpreadsheetQuoteLineId;
+";
+
+        var rows = await conn.QueryAsync<QuoteLineSelectionDto>(
+            sql,
+            new { QuoteId });
+
+        Lines = rows.ToList();
+
+        foreach (var line in Lines)
+        {
+            line.IsSelectedForOrder = false;
+            line.ReconciledQty = 0;
+            line.OutstandingQty = line.QuotedQty;
+            line.ReconciliationLineStatus = "OUTSTANDING";
+        }
+    }
+
+    private void ToggleLine(QuoteLineSelectionDto line, ChangeEventArgs args)
+    {
+        var selected = false;
+
+        if (args.Value is bool b)
+        {
+            selected = b;
+        }
+        else if (args.Value is string s)
+        {
+            selected = string.Equals(s, "true", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s, "on", StringComparison.OrdinalIgnoreCase);
+        }
+
+        line.IsSelectedForOrder = selected;
+
+        if (selected)
+        {
+            line.ReconciledQty = line.ReconciledQty <= 0 ? line.QuotedQty : Math.Min(line.ReconciledQty, line.QuotedQty);
+        }
+        else
+        {
+            line.ReconciledQty = 0;
+        }
+
+        RecalculateLine(line);
+    }
+
+    private void UpdateReconciledQty(QuoteLineSelectionDto line, ChangeEventArgs args)
+    {
+        var text = Convert.ToString(args.Value);
+
+        if (decimal.TryParse(text, out var value))
+        {
+            line.ReconciledQty = value;
+        }
+
+        RecalculateLine(line);
+    }
+
+    private void UpdateLineNotes(QuoteLineSelectionDto line, ChangeEventArgs args)
+    {
+        line.Notes = Convert.ToString(args.Value);
+    }
+
+    private void SelectAllLines()
+    {
+        foreach (var line in Lines)
+        {
+            line.IsSelectedForOrder = true;
+            line.ReconciledQty = line.QuotedQty;
+            RecalculateLine(line);
+        }
+    }
+
+    private void ClearLineSelections()
+    {
+        foreach (var line in Lines)
+        {
+            line.IsSelectedForOrder = false;
+            line.ReconciledQty = 0;
+            RecalculateLine(line);
+        }
+    }
+
+    private static void RecalculateLine(QuoteLineSelectionDto line)
+    {
+        if (!line.IsSelectedForOrder)
+        {
+            line.ReconciledQty = 0;
+        }
+
+        if (line.ReconciledQty < 0)
+        {
+            line.ReconciledQty = 0;
+        }
+
+        if (line.ReconciledQty > line.QuotedQty)
+        {
+            line.ReconciledQty = line.QuotedQty;
+        }
+
+        line.OutstandingQty = line.QuotedQty - line.ReconciledQty;
+
+        line.ReconciliationLineStatus =
+            line.IsSelectedForOrder
+                ? line.OutstandingQty > 0 ? "PARTIAL" : "SELECTED"
+                : "OUTSTANDING";
+    }
+
+    private async Task CreateSalesOrderFromSelectedLinesAsync()
+    {
+        ErrorMessage = "";
+        SuccessMessage = "";
+
+        if (Quote is null)
+        {
+            ErrorMessage = "Quote was not loaded.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(CustomerPONumber))
+        {
+            ErrorMessage = "Customer PO # is required.";
+            return;
+        }
+
+        if (!Lines.Any(x => x.IsSelectedForOrder && x.ReconciledQty > 0))
+        {
+            ErrorMessage = "Select at least one quote line before creating a sales order.";
+            return;
+        }
+
+        try
+        {
+            var poDate = ParseDate(CustomerPODateText);
+            var requestedShipDate = ParseDate(RequestedShipDateText);
+
+            using var conn = GetConnection();
+
+            var created = await conn.QuerySingleAsync<ReconciliationHeaderDto>(
+                "dbo.usp_CustomerPOReconciliation_CreateDraft",
+                new
+                {
+                    SpreadsheetQuoteId = QuoteId,
+                    CustomerPONumber = CustomerPONumber.Trim(),
+                    CustomerPODate = poDate,
+                    RequestedShipDate = requestedShipDate,
+                    Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
+                    CreatedBy = CurrentUser
+                },
+                commandType: CommandType.StoredProcedure);
+
+            var reconciliationLines = (await conn.QueryAsync<ReconciliationLineDto>(
+                "dbo.usp_CustomerPOReconciliationLines_Get",
+                new { CustomerPOReconciliationId = created.CustomerPOReconciliationId },
+                commandType: CommandType.StoredProcedure)).ToList();
+
+            foreach (var line in Lines)
+            {
+                RecalculateLine(line);
+
+                var reconciliationLine = reconciliationLines
+                    .FirstOrDefault(x => x.SpreadsheetQuoteLineId == line.SpreadsheetQuoteLineId);
+
+                if (reconciliationLine is null)
+                {
+                    continue;
+                }
+
+                await conn.ExecuteAsync(
+                    "dbo.usp_CustomerPOReconciliationLine_UpdateSelection",
+                    new
+                    {
+                        CustomerPOReconciliationLineId = reconciliationLine.CustomerPOReconciliationLineId,
+                        IsSelectedForOrder = line.IsSelectedForOrder,
+                        ReconciledQty = line.ReconciledQty,
+                        Notes = string.IsNullOrWhiteSpace(line.Notes) ? null : line.Notes.Trim(),
+                        UpdatedBy = CurrentUser
+                    },
+                    commandType: CommandType.StoredProcedure);
+            }
+
+            await conn.ExecuteAsync(
+                "dbo.usp_CustomerPOReconciliation_MarkReady",
+                new
+                {
+                    CustomerPOReconciliationId = created.CustomerPOReconciliationId,
+                    UpdatedBy = CurrentUser
+                },
+                commandType: CommandType.StoredProcedure);
+
+            var result = await conn.QuerySingleAsync<CreateSalesOrderResultDto>(
+                "dbo.usp_CustomerPOReconciliation_CreateSalesOrder",
+                new
+                {
+                    CustomerPOReconciliationId = created.CustomerPOReconciliationId,
+                    CreatedBy = CurrentUser
+                },
+                commandType: CommandType.StoredProcedure);
+
+            SuccessMessage = $"Created Sales Order {result.SalesOrderNumber} from selected quote lines.";
+
+            if (result.SalesOrderId > 0)
+            {
+                Nav.NavigateTo($"/sales-orders/{result.SalesOrderId}");
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task HandlePOKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && CanCreateSalesOrder)
+        {
+            await CreateSalesOrderFromSelectedLinesAsync();
+        }
+    }
+
+    private void OnCustomerPODateChanged(ChangeEventArgs args)
+    {
+        CustomerPODateText = Convert.ToString(args.Value) ?? "";
+    }
+
+    private void OnRequestedShipDateChanged(ChangeEventArgs args)
+    {
+        RequestedShipDateText = Convert.ToString(args.Value) ?? "";
+    }
+
+    private void BackToQuote()
+    {
+        Nav.NavigateTo($"/quotes/{QuoteId}");
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString =
+            Config.GetConnectionString("DefaultConnection")
+            ?? Config.GetConnectionString("ERP");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException("No DefaultConnection or ERP connection string was found.");
+        }
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static DateTime? ParseDate(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        string[] allowedFormats =
+        {
+            "MM/dd/yyyy",
+            "M/d/yyyy",
+            "yyyy-MM-dd"
+        };
+
+        if (DateTime.TryParseExact(
+                value.Trim(),
+                allowedFormats,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var parsed))
+        {
+            return parsed.Date;
+        }
+
+        if (DateTime.TryParse(value, out parsed))
+        {
+            return parsed.Date;
+        }
+
+        return null;
+    }
+
+    private string DisplayQuoteEstimate()
+    {
+        if (Quote is not null && !string.IsNullOrWhiteSpace(Quote.EstimateNumber))
+            return Quote.EstimateNumber;
+
+        if (Quote is not null && !string.IsNullOrWhiteSpace(Quote.QuoteNumber))
+            return Quote.QuoteNumber;
+
+        return "-";
+    }
+    private static string Display(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private static string FormatDate(DateTime? value)
+    {
+        return value.HasValue ? value.Value.ToString("MM/dd/yyyy") : "-";
+    }
+
+    public sealed class QuoteHeaderDto
+    {
+        public long SpreadsheetQuoteId { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? EstimateNumber { get; set; }
+        public string? CustomerName { get; set; }
+        public string? ProjectName { get; set; }
+        public DateTime? QuoteDate { get; set; }
+        public string? SalesRep { get; set; }
+        public string? Estimator { get; set; }
+        public string? Status { get; set; }
+    }
+
+    public sealed class QuoteLineSelectionDto
+    {
+        public long SpreadsheetQuoteLineId { get; set; }
+        public int LineNo { get; set; }
+        public string? Description { get; set; }
+        public string? ProductCode { get; set; }
+        public string? Design { get; set; }
+        public string? DesignName { get; set; }
+        public decimal QuotedQty { get; set; }
+        public decimal ReconciledQty { get; set; }
+        public decimal OutstandingQty { get; set; }
+        public string? ReconciliationLineStatus { get; set; }
+        public string? Notes { get; set; }
+        public decimal WidthIn { get; set; }
+        public decimal HeightIn { get; set; }
+        public decimal SqFt { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal ExtendedPrice { get; set; }
+        public string? Department { get; set; }
+        public string? PromiseRisk { get; set; }
+        public string? InkType { get; set; }
+        public string? Coating { get; set; }
+        public string? PrintSurface { get; set; }
+        public string? SellUom { get; set; }
+        public string? Brand { get; set; }
+        public string? Substrate { get; set; }
+        public string? Product { get; set; }
+        public bool PartsFlag { get; set; }
+        public string? PartsSummary { get; set; }
+        public bool IsSelectedForOrder { get; set; }
+    }
+
+    public sealed class ReconciliationHeaderDto
+    {
+        public long CustomerPOReconciliationId { get; set; }
+        public int QuoteRevisionNo { get; set; }
+        public string? CustomerPONumber { get; set; }
+    }
+
+    public sealed class ReconciliationLineDto
+    {
+        public long CustomerPOReconciliationLineId { get; set; }
+        public long SpreadsheetQuoteLineId { get; set; }
+    }
+
+    public sealed class CreateSalesOrderResultDto
+    {
+        public long SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public long CustomerPOReconciliationId { get; set; }
+        public string? ReconciliationStatus { get; set; }
+    }
+}

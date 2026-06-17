@@ -1,0 +1,760 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+
+<style>
+    .production-revision-panel {
+        margin-top: 22px;
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 16px;
+    }
+
+    .production-revision-panel h2 {
+        margin-top: 0;
+        margin-bottom: 12px;
+        font-size: 22px;
+    }
+
+    .production-revision-panel h3 {
+        margin-top: 18px;
+        margin-bottom: 10px;
+        font-size: 18px;
+    }
+
+    .production-revision-banner {
+        padding: 10px;
+        border-radius: 6px;
+        margin-bottom: 12px;
+        font-weight: 700;
+        background: #e7f1ff;
+        border: 1px solid #9ec5fe;
+        color: #084298;
+    }
+
+    .production-revision-warning {
+        background: #fff3cd;
+        border: 1px solid #ffecb5;
+        color: #664d03;
+    }
+
+    .production-revision-success {
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+    }
+
+    .production-revision-error {
+        padding: 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+        margin-bottom: 12px;
+    }
+
+    .production-revision-grid {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 12px;
+    }
+
+    .production-revision-grid th {
+        background: #0b5d2a;
+        color: white;
+        text-align: left;
+        padding: 8px;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .production-revision-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .production-revision-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .production-revision-status {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .production-revision-status.pending {
+        background: #fff3cd;
+        color: #664d03;
+        border-color: #ffecb5;
+    }
+
+    .production-revision-status.approved {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .production-revision-status.rejected {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .production-revision-status.applied {
+        background: #cff4fc;
+        color: #055160;
+        border-color: #b6effb;
+    }
+
+    .production-revision-change {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        background: #e7f1ff;
+        color: #084298;
+        border: 1px solid #9ec5fe;
+    }
+
+    .production-revision-change.insert {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .production-revision-change.update {
+        background: #e7f1ff;
+        color: #084298;
+        border-color: #9ec5fe;
+    }
+
+    .production-revision-change.delete {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .production-revision-muted {
+        color: #666;
+    }
+
+    .production-revision-actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 10px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+    }
+
+    .production-revision-notes {
+        min-width: 360px;
+        padding: 6px;
+    }
+
+    .production-revision-open-link {
+        display: inline-block;
+        padding: 4px 8px;
+        border: 1px solid #111;
+        color: #111;
+        text-decoration: none;
+        background: #f8f9fa;
+    }
+
+    .production-revision-open-link:hover {
+        background: #e9ecef;
+        text-decoration: none;
+    }
+</style>
+
+<div class="production-revision-panel">
+    <h2>Revision / Change Order History</h2>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="production-revision-error">@ErrorMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(SuccessMessage))
+    {
+        <div class="production-revision-banner production-revision-success">@SuccessMessage</div>
+    }
+
+    @if (Loading)
+    {
+        <p>Loading revision history...</p>
+    }
+    else if (ProductionContext is null)
+    {
+        <p class="production-revision-muted">No linked Sales Order was found for this Production Order.</p>
+    }
+    else
+    {
+        @if (LatestAppliedRevision is not null)
+        {
+            @if (LatestAcknowledgement is null)
+            {
+                <div class="production-revision-banner production-revision-warning">
+                    This Production Order is tied to Sales Order
+                    <strong>@ProductionContext.SalesOrderNumber</strong>.
+                    Latest applied revision:
+                    <strong>Revision #@LatestAppliedRevision.RevisionNo</strong>
+                    @if (LatestAppliedRevision.AppliedAt.HasValue)
+                    {
+                        <span>&nbsp;on @LatestAppliedRevision.AppliedAt.Value.ToString("MM/dd/yyyy")</span>
+                    }.
+                    Production acknowledgement is required before continuing.
+                </div>
+
+                <div class="production-revision-actions">
+                    <input class="production-revision-notes"
+                           @bind="AcknowledgementNotes"
+                           placeholder="Optional acknowledgement notes" />
+
+                    <button type="button"
+                            @onclick="AcknowledgeLatestRevisionAsync"
+                            disabled="@Acknowledging">
+                        @(Acknowledging ? "Acknowledging..." : "Acknowledge Revision")
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="production-revision-banner production-revision-success">
+                    Latest applied revision:
+                    <strong>Revision #@LatestAppliedRevision.RevisionNo</strong>
+                    was acknowledged by
+                    <strong>@LatestAcknowledgement.AcknowledgedBy</strong>
+                    on
+                    <strong>@LatestAcknowledgement.AcknowledgedAt.ToString("MM/dd/yyyy")</strong>.
+                    @if (!string.IsNullOrWhiteSpace(LatestAcknowledgement.Notes))
+                    {
+                        <span> Notes: @LatestAcknowledgement.Notes</span>
+                    }
+                </div>
+            }
+
+            <h3>Latest Applied Revision Changes</h3>
+
+            @if (LatestAppliedRevisionDetails.Count == 0)
+            {
+                <p class="production-revision-muted">No detailed change rows were found for the latest applied revision.</p>
+            }
+            else
+            {
+                <table class="production-revision-grid">
+                    <thead>
+                        <tr>
+                            <th style="cursor:pointer;" @onclick='() => SortLatestRevisionDetails("LINE")'>Line @SortIndicator(LatestDetailSort, LatestDetailSortAscending, "LINE")</th>
+                            <th style="cursor:pointer;" @onclick='() => SortLatestRevisionDetails("CHANGE")'>Change @SortIndicator(LatestDetailSort, LatestDetailSortAscending, "CHANGE")</th>
+                            <th style="cursor:pointer;" @onclick='() => SortLatestRevisionDetails("FIELD")'>Field @SortIndicator(LatestDetailSort, LatestDetailSortAscending, "FIELD")</th>
+                            <th style="cursor:pointer;" @onclick='() => SortLatestRevisionDetails("OLD")'>Old Value @SortIndicator(LatestDetailSort, LatestDetailSortAscending, "OLD")</th>
+                            <th style="cursor:pointer;" @onclick='() => SortLatestRevisionDetails("NEW")'>New Value @SortIndicator(LatestDetailSort, LatestDetailSortAscending, "NEW")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var detail in SortedLatestAppliedRevisionDetails)
+                        {
+                            <tr>
+                                <td>@(detail.LineNo?.ToString() ?? "")</td>
+                                <td>
+                                    <span class="@GetChangeClass(detail.ChangeType)">
+                                        @detail.ChangeType
+                                    </span>
+                                </td>
+                                <td>@GetFieldDisplayName(detail.FieldName)</td>
+                                <td>@detail.OldValue</td>
+                                <td>@detail.NewValue</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+        else
+        {
+            <div class="production-revision-banner">
+                This Production Order is tied to Sales Order
+                <strong>@ProductionContext.SalesOrderNumber</strong>.
+                No applied revisions were found.
+            </div>
+        }
+
+        @if (Revisions.Count == 0)
+        {
+            <p class="production-revision-muted">No revisions found for the linked Sales Order.</p>
+        }
+        else
+        {
+            <h3>All Revisions</h3>
+
+            <table class="production-revision-grid">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("REVISION")'>Revision # @SortIndicator(RevisionSort, RevisionSortAscending, "REVISION")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("STATUS")'>Status @SortIndicator(RevisionSort, RevisionSortAscending, "STATUS")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("SO")'>Sales Order @SortIndicator(RevisionSort, RevisionSortAscending, "SO")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("QUOTE")'>Quote @SortIndicator(RevisionSort, RevisionSortAscending, "QUOTE")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("CREATED")'>Created @SortIndicator(RevisionSort, RevisionSortAscending, "CREATED")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("CREATED_BY")'>Created By @SortIndicator(RevisionSort, RevisionSortAscending, "CREATED_BY")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("APPROVED")'>Approved @SortIndicator(RevisionSort, RevisionSortAscending, "APPROVED")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("APPLIED")'>Applied @SortIndicator(RevisionSort, RevisionSortAscending, "APPLIED")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortRevisions("REASON")'>Reason @SortIndicator(RevisionSort, RevisionSortAscending, "REASON")</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var revision in SortedRevisions)
+                    {
+                        <tr>
+                            <td>@revision.RevisionNo</td>
+                            <td>
+                                <span class="@GetStatusClass(revision.RevisionStatus)">
+                                    @revision.RevisionStatus
+                                </span>
+                            </td>
+                            <td>@revision.SalesOrderNumber</td>
+                            <td>@GetQuoteDisplay(revision)</td>
+                            <td>@revision.CreatedAt.ToString("MM/dd/yyyy")</td>
+                            <td>@revision.CreatedBy</td>
+                            <td>@(revision.ApprovedAt.HasValue ? revision.ApprovedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                            <td>@(revision.AppliedAt.HasValue ? revision.AppliedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                            <td>@revision.RevisionReason</td>
+                            <td>
+                                <a class="production-revision-open-link" href="/sales-orders/revisions/@revision.SalesOrderRevisionId">Open</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long ProductionOrderId { get; set; }
+
+    [Parameter]
+    public EventCallback OnAcknowledged { get; set; }
+
+    private bool Loading = true;
+    private bool Acknowledging = false;
+
+    private string ErrorMessage = "";
+    private string SuccessMessage = "";
+    private string AcknowledgementNotes = "";
+
+    private ProductionRevisionContext? ProductionContext;
+    private ProductionRevisionAcknowledgementItem? LatestAcknowledgement;
+
+    private List<ProductionRevisionItem> Revisions = new();
+    private List<ProductionRevisionDetailItem> LatestAppliedRevisionDetails = new();
+
+    private string RevisionSort = "REVISION";
+    private bool RevisionSortAscending = false;
+
+    private string LatestDetailSort = "LINE";
+    private bool LatestDetailSortAscending = true;
+
+    private ProductionRevisionItem? LatestAppliedRevision =>
+        Revisions
+            .Where(x => string.Equals(x.RevisionStatus, "APPLIED", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.AppliedAt ?? DateTime.MinValue)
+            .ThenByDescending(x => x.SalesOrderRevisionId)
+            .FirstOrDefault();
+
+
+    private IEnumerable<ProductionRevisionItem> SortedRevisions
+    {
+        get
+        {
+            IEnumerable<ProductionRevisionItem> query = Revisions;
+
+            query = RevisionSort switch
+            {
+                "REVISION" => RevisionSortAscending ? query.OrderBy(x => x.RevisionNo) : query.OrderByDescending(x => x.RevisionNo),
+                "STATUS" => RevisionSortAscending ? query.OrderBy(x => x.RevisionStatus) : query.OrderByDescending(x => x.RevisionStatus),
+                "SO" => RevisionSortAscending ? query.OrderBy(x => x.SalesOrderNumber) : query.OrderByDescending(x => x.SalesOrderNumber),
+                "QUOTE" => RevisionSortAscending ? query.OrderBy(x => GetQuoteDisplay(x)) : query.OrderByDescending(x => GetQuoteDisplay(x)),
+                "CREATED" => RevisionSortAscending ? query.OrderBy(x => x.CreatedAt) : query.OrderByDescending(x => x.CreatedAt),
+                "CREATED_BY" => RevisionSortAscending ? query.OrderBy(x => x.CreatedBy) : query.OrderByDescending(x => x.CreatedBy),
+                "APPROVED" => RevisionSortAscending ? query.OrderBy(x => x.ApprovedAt) : query.OrderByDescending(x => x.ApprovedAt),
+                "APPLIED" => RevisionSortAscending ? query.OrderBy(x => x.AppliedAt) : query.OrderByDescending(x => x.AppliedAt),
+                "REASON" => RevisionSortAscending ? query.OrderBy(x => x.RevisionReason) : query.OrderByDescending(x => x.RevisionReason),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private IEnumerable<ProductionRevisionDetailItem> SortedLatestAppliedRevisionDetails
+    {
+        get
+        {
+            IEnumerable<ProductionRevisionDetailItem> query = LatestAppliedRevisionDetails;
+
+            query = LatestDetailSort switch
+            {
+                "LINE" => LatestDetailSortAscending ? query.OrderBy(x => x.LineNo) : query.OrderByDescending(x => x.LineNo),
+                "CHANGE" => LatestDetailSortAscending ? query.OrderBy(x => x.ChangeType) : query.OrderByDescending(x => x.ChangeType),
+                "FIELD" => LatestDetailSortAscending ? query.OrderBy(x => GetFieldDisplayName(x.FieldName)) : query.OrderByDescending(x => GetFieldDisplayName(x.FieldName)),
+                "OLD" => LatestDetailSortAscending ? query.OrderBy(x => x.OldValue) : query.OrderByDescending(x => x.OldValue),
+                "NEW" => LatestDetailSortAscending ? query.OrderBy(x => x.NewValue) : query.OrderByDescending(x => x.NewValue),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortRevisions(string column)
+    {
+        if (string.Equals(RevisionSort, column, StringComparison.OrdinalIgnoreCase))
+            RevisionSortAscending = !RevisionSortAscending;
+        else
+        {
+            RevisionSort = column;
+            RevisionSortAscending = true;
+        }
+    }
+
+    private void SortLatestRevisionDetails(string column)
+    {
+        if (string.Equals(LatestDetailSort, column, StringComparison.OrdinalIgnoreCase))
+            LatestDetailSortAscending = !LatestDetailSortAscending;
+        else
+        {
+            LatestDetailSort = column;
+            LatestDetailSortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string currentSort, bool ascending, string column)
+    {
+        if (!string.Equals(currentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return ascending ? "▲" : "▼";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadRevisionHistoryAsync();
+    }
+
+    private async Task LoadRevisionHistoryAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        ProductionContext = null;
+        LatestAcknowledgement = null;
+        Revisions = new();
+        LatestAppliedRevisionDetails = new();
+
+        try
+        {
+            if (ProductionOrderId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            var contextSql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT TOP (1)",
+                "    po.ProductionOrderId,",
+                "    po.ProductionOrderNumber,",
+                "    po.SalesOrderId,",
+                "    so.SalesOrderNumber,",
+                "    so.SpreadsheetQuoteId,",
+                "    so.QuoteNumber,",
+                "    so.ProjectName",
+                "FROM dbo.ProductionOrder po",
+                "LEFT JOIN dbo.SalesOrder so",
+                "    ON so.SalesOrderId = po.SalesOrderId",
+                "WHERE po.ProductionOrderId = @ProductionOrderId"
+            });
+
+            ProductionContext =
+                await conn.QueryFirstOrDefaultAsync<ProductionRevisionContext>(
+                    contextSql,
+                    new { ProductionOrderId });
+
+            if (ProductionContext is null || !ProductionContext.SalesOrderId.HasValue)
+                return;
+
+            var revisionSql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT",
+                "    r.SalesOrderRevisionId,",
+                "    r.SpreadsheetQuoteId,",
+                "    r.SalesOrderId,",
+                "    r.RevisionNo,",
+                "    r.RevisionStatus,",
+                "    r.RevisionReason,",
+                "    r.CreatedBy,",
+                "    r.CreatedAt,",
+                "    r.ApprovedBy,",
+                "    r.ApprovedAt,",
+                "    r.AppliedBy,",
+                "    r.AppliedAt,",
+                "    so.SalesOrderNumber,",
+                "    so.QuoteNumber,",
+                "    so.ProjectName",
+                "FROM dbo.SalesOrderRevision r",
+                "LEFT JOIN dbo.SalesOrder so",
+                "    ON so.SalesOrderId = r.SalesOrderId",
+                "WHERE r.SalesOrderId = @SalesOrderId",
+                "ORDER BY r.SalesOrderRevisionId DESC"
+            });
+
+            Revisions =
+                (await conn.QueryAsync<ProductionRevisionItem>(
+                    revisionSql,
+                    new { SalesOrderId = ProductionContext.SalesOrderId.Value }))
+                .ToList();
+
+            var latestApplied = LatestAppliedRevision;
+
+            if (latestApplied is not null)
+            {
+                var detailSql = string.Join(Environment.NewLine, new[]
+                {
+                    "SELECT",
+                    "    SalesOrderRevisionDetailId,",
+                    "    SalesOrderRevisionId,",
+                    "    EntityType,",
+                    "    EntityId,",
+                    "    SpreadsheetQuoteLineId,",
+                    "    [LineNo],",
+                    "    ChangeType,",
+                    "    FieldName,",
+                    "    OldValue,",
+                    "    NewValue,",
+                    "    CreatedAt",
+                    "FROM dbo.SalesOrderRevisionDetail",
+                    "WHERE SalesOrderRevisionId = @SalesOrderRevisionId",
+                    "ORDER BY",
+                    "    ISNULL([LineNo], 0),",
+                    "    SalesOrderRevisionDetailId"
+                });
+
+                LatestAppliedRevisionDetails =
+                    (await conn.QueryAsync<ProductionRevisionDetailItem>(
+                        detailSql,
+                        new { latestApplied.SalesOrderRevisionId }))
+                    .ToList();
+
+                LatestAcknowledgement =
+                    await conn.QueryFirstOrDefaultAsync<ProductionRevisionAcknowledgementItem>(
+                        "dbo.usp_ProductionRevisionAcknowledgement_GetLatest",
+                        new
+                        {
+                            ProductionOrderId,
+                            SalesOrderRevisionId = latestApplied.SalesOrderRevisionId
+                        },
+                        commandType: System.Data.CommandType.StoredProcedure);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Revisions = new();
+            LatestAppliedRevisionDetails = new();
+            LatestAcknowledgement = null;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task AcknowledgeLatestRevisionAsync()
+    {
+        var latestApplied = LatestAppliedRevision;
+
+        if (latestApplied is null)
+            return;
+
+        ErrorMessage = "";
+        SuccessMessage = "";
+        Acknowledging = true;
+
+        try
+        {
+            using var conn = GetConnection();
+
+            LatestAcknowledgement =
+                await conn.QueryFirstOrDefaultAsync<ProductionRevisionAcknowledgementItem>(
+                    "dbo.usp_ProductionRevisionAcknowledgement_Save",
+                    new
+                    {
+                        ProductionOrderId,
+                        SalesOrderRevisionId = latestApplied.SalesOrderRevisionId,
+                        AcknowledgedBy = "ERP",
+                        Notes = AcknowledgementNotes
+                    },
+                    commandType: System.Data.CommandType.StoredProcedure);
+
+            SuccessMessage = $"Revision #{latestApplied.RevisionNo} was acknowledged for Production Order {ProductionContext?.ProductionOrderNumber}.";
+            AcknowledgementNotes = "";
+
+            await LoadRevisionHistoryAsync();
+
+            if (OnAcknowledged.HasDelegate)
+            {
+                await OnAcknowledged.InvokeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            Acknowledging = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private static string GetQuoteDisplay(ProductionRevisionItem revision)
+    {
+        if (!string.IsNullOrWhiteSpace(revision.QuoteNumber))
+            return revision.QuoteNumber;
+
+        if (revision.SpreadsheetQuoteId > 0)
+            return $"SQ-{revision.SpreadsheetQuoteId:000000}";
+
+        return "";
+    }
+
+    private static string GetFieldDisplayName(string? fieldName)
+    {
+        return fieldName switch
+        {
+            "WidthIn" => "Width (in)",
+            "HeightIn" => "Height (in)",
+            "DesignName" => "Design Name",
+            "ProductType" => "Product Type",
+            "LineNo" => "Line #",
+            "UnitPrice" => "Unit Price",
+            "ExtendedPrice" => "Extended Price",
+            "PartsFlag" => "Parts",
+            "QuoteNumber" => "Quote #",
+            "ProjectName" => "Project Name",
+            "SqFt" => "SqFt",
+            _ => fieldName ?? ""
+        };
+    }
+
+    private static string GetStatusClass(string? status)
+    {
+        return status?.ToUpperInvariant() switch
+        {
+            "PENDING" => "production-revision-status pending",
+            "APPROVED" => "production-revision-status approved",
+            "REJECTED" => "production-revision-status rejected",
+            "APPLIED" => "production-revision-status applied",
+            _ => "production-revision-status"
+        };
+    }
+
+    private static string GetChangeClass(string? changeType)
+    {
+        return changeType?.ToUpperInvariant() switch
+        {
+            "INSERT" => "production-revision-change insert",
+            "UPDATE" => "production-revision-change update",
+            "DELETE" => "production-revision-change delete",
+            _ => "production-revision-change"
+        };
+    }
+
+    private sealed class ProductionRevisionContext
+    {
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public long? SpreadsheetQuoteId { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? ProjectName { get; set; }
+    }
+
+    private sealed class ProductionRevisionItem
+    {
+        public long SalesOrderRevisionId { get; set; }
+        public long SpreadsheetQuoteId { get; set; }
+        public long SalesOrderId { get; set; }
+        public int RevisionNo { get; set; }
+        public string? RevisionStatus { get; set; }
+        public string? RevisionReason { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? ApprovedBy { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+        public string? AppliedBy { get; set; }
+        public DateTime? AppliedAt { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? ProjectName { get; set; }
+    }
+
+    private sealed class ProductionRevisionDetailItem
+    {
+        public long SalesOrderRevisionDetailId { get; set; }
+        public long SalesOrderRevisionId { get; set; }
+        public string? EntityType { get; set; }
+        public long? EntityId { get; set; }
+        public long? SpreadsheetQuoteLineId { get; set; }
+        public int? LineNo { get; set; }
+        public string? ChangeType { get; set; }
+        public string? FieldName { get; set; }
+        public string? OldValue { get; set; }
+        public string? NewValue { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    private sealed class ProductionRevisionAcknowledgementItem
+    {
+        public long ProductionRevisionAcknowledgementId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public long SalesOrderRevisionId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime AcknowledgedAt { get; set; }
+        public string? Notes { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+    }
+}

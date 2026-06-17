@@ -1,0 +1,1175 @@
+﻿@using Microsoft.JSInterop
+<style>
+    .packing-slip-print-area {
+        display: none;
+    }
+
+    @@media print {
+        body * {
+            visibility: hidden;
+        }
+
+        .packing-slip-print-area,
+        .packing-slip-print-area * {
+            visibility: visible;
+        }
+
+        .packing-slip-print-area {
+            display: block !important;
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            padding: 18px;
+            background: #ffffff;
+            font-size: 12px;
+        }
+
+        .packing-slip-no-print {
+            display: none !important;
+        }
+
+        .packing-slip-header {
+            border-bottom: 2px solid #111;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+        }
+
+        .packing-slip-title {
+            font-size: 22px;
+            font-weight: 800;
+            margin-bottom: 4px;
+        }
+
+        .packing-slip-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px 18px;
+            margin-bottom: 12px;
+        }
+
+        .packing-slip-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        .packing-slip-table th,
+        .packing-slip-table td {
+            border: 1px solid #222;
+            padding: 5px;
+            text-align: left;
+        }
+
+        .packing-slip-table th {
+            background: #e5e5e5;
+        }
+
+        .packing-slip-gate {
+            border: 1px solid #222;
+            padding: 8px;
+            margin: 10px 0;
+            background: #f2f2f2;
+            font-weight: 700;
+        }
+    }
+
+    .shipment-workflow-strip {
+        display: flex;
+        gap: 10px;
+        align-items: stretch;
+        flex-wrap: wrap;
+        margin-top: 14px;
+        margin-bottom: 12px;
+    }
+
+    .shipment-workflow-card {
+        border: 1px solid #cfd8dc;
+        border-radius: 10px;
+        background: #ffffff;
+        padding: 10px 12px;
+        min-width: 160px;
+        flex: 1 1 170px;
+    }
+
+    .shipment-workflow-card-label {
+        font-size: 11px;
+        color: #5b6670;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: .02em;
+        margin-bottom: 4px;
+    }
+
+    .shipment-workflow-card-value {
+        font-size: 14px;
+        color: #14212b;
+        font-weight: 800;
+    }
+
+    .shipment-workflow-pill {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 900;
+        white-space: nowrap;
+    }
+
+    .shipment-workflow-pill.ready {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .shipment-workflow-pill.warning {
+        background: #fff3cd;
+        color: #664d03;
+        border: 1px solid #ffecb5;
+    }
+
+    .shipping-edit-date:focus,
+    .shipping-edit-carrier:focus,
+    .shipping-edit-tracking:focus {
+        border-color: #0b5d2a;
+        box-shadow: 0 0 0 2px rgba(11, 93, 42, 0.12);
+    }
+</style>
+<style>
+    .shipping-gate-banner-warning {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: #fff3cd;
+        border: 1px solid #ffecb5;
+        color: #664d03;
+        font-weight: 700;
+    }
+
+    .shipping-gate-banner-info {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: #e2e3e5;
+        border: 1px solid #d3d6d8;
+        color: #41464b;
+        font-weight: 700;
+    }
+    .shipping-gate-banner-success {
+        margin: 10px 0;
+        padding: 10px;
+        border-radius: 6px;
+        background: #d1e7dd;
+        border: 1px solid #badbcc;
+        color: #0f5132;
+        font-weight: 700;
+    }
+
+    .shipping-gate-pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .shipping-gate-none {
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .shipping-gate-ready {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .shipping-gate-warning {
+        background: #fff3cd;
+        color: #664d03;
+        border: 1px solid #ffecb5;
+    }
+
+    .shipping-gate-blocked {
+        background: #f8d7da;
+        color: #842029;
+        border: 1px solid #f5c2c7;
+    }
+    .shipping-edit-date,
+    .shipping-edit-carrier,
+    .shipping-edit-tracking {
+        margin-top: 4px;
+        min-width: 180px;
+        height: 32px;
+        border: 1px solid #b8c7d6;
+        border-radius: 999px;
+        padding: 5px 12px;
+        background: #ffffff;
+        font-size: 14px;
+        color: #14212b;
+        outline: none;
+        box-sizing: border-box;
+    }
+
+    .shipment-workflow-strip {
+        display: flex;
+        gap: 10px;
+        align-items: stretch;
+        flex-wrap: wrap;
+        margin-top: 14px;
+        margin-bottom: 12px;
+    }
+
+    .shipment-workflow-card {
+        border: 1px solid #cfd8dc;
+        border-radius: 10px;
+        background: #ffffff;
+        padding: 10px 12px;
+        min-width: 160px;
+        flex: 1 1 170px;
+    }
+
+    .shipment-workflow-card-label {
+        font-size: 11px;
+        color: #5b6670;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: .02em;
+        margin-bottom: 4px;
+    }
+
+    .shipment-workflow-card-value {
+        font-size: 14px;
+        color: #14212b;
+        font-weight: 800;
+    }
+
+    .shipment-workflow-pill {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 900;
+        white-space: nowrap;
+    }
+
+    .shipment-workflow-pill.ready {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .shipment-workflow-pill.warning {
+        background: #fff3cd;
+        color: #664d03;
+        border: 1px solid #ffecb5;
+    }
+
+    .shipping-edit-date:focus,
+    .shipping-edit-carrier:focus,
+    .shipping-edit-tracking:focus {
+        border-color: #0b5d2a;
+        box-shadow: 0 0 0 2px rgba(11, 93, 42, 0.12);
+    }
+</style>
+@using Microsoft.Data.SqlClient
+@using Dapper
+@page "/shipments/{ShipmentId:long}"
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+@inject IConfiguration Config
+@inject IShipmentService ShipmentService
+@inject NavigationManager Nav
+
+<PageTitle>Shipment</PageTitle>
+
+@if (Header is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <h2>Shipment @Header.ShipmentNumber</h2>
+
+    
+    <div style="border:1px solid #d7d7d7; border-radius:8px; padding:14px; margin-bottom:16px;">
+        <div style="display:grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap:18px;">
+            <div>
+                <strong>Status</strong><br />
+                <span style="background:#e2e3e5; padding:4px 8px; border-radius:4px;">@Header.Status</span>
+            </div>
+
+            <div>
+                <strong>Quote</strong><br />
+                @DisplayTrace(Header.QuoteNumber)
+            </div>
+
+            <div>
+                <strong>Sales Order</strong><br />
+                @DisplayTrace(Header.SalesOrderNumber)
+            </div>
+
+            <div>
+                <strong>Production Order</strong><br />
+                @DisplayTrace(Header.ProductionOrderNumber)
+            </div>
+
+            <div>
+                <strong>Ship Date</strong><br />
+                <input class="shipping-edit-date" type="date" @bind="EditShipDate" required />
+            </div>
+
+            <div>
+                <strong>Carrier</strong><br />
+                <select class="shipping-edit-carrier" @bind="EditCarrier" required>
+    <option value="">Select carrier...</option>
+    @foreach (var carrierOption in CarrierOptions)
+    {
+        <option value="@carrierOption">@carrierOption</option>
+    }
+</select>
+            </div>
+
+            <div>
+                <strong>Tracking</strong><br />
+                <input class="shipping-edit-tracking" @bind="EditTrackingNumber" placeholder="Tracking required" required />
+            </div>
+        </div>
+
+                @if (!string.IsNullOrWhiteSpace(Message))
+        {
+            <div style="@GetMessageStyle()">
+                @Message
+            </div>
+        }
+
+        <!-- COMPACT_SHIPMENT_WORKFLOW_STRIP -->
+        <div class="shipment-workflow-strip">
+            <div class="shipment-workflow-card">
+                <div class="shipment-workflow-card-label">Production</div>
+                <div class="shipment-workflow-card-value">
+                    @DisplayTrace(Header?.ProductionOrderNumber)
+                </div>
+            </div>
+
+            <div class="shipment-workflow-card">
+                <div class="shipment-workflow-card-label">Production Status</div>
+                <div class="shipment-workflow-card-value">
+                    @DisplayTrace(ProductionSummary?.ProductionStatus)
+                </div>
+            </div>
+
+            <div class="shipment-workflow-card">
+                <div class="shipment-workflow-card-label">Inventory</div>
+                <div class="shipment-workflow-card-value">
+                    <span class="@GetInventoryWorkflowPillClass()">@GetInventoryWorkflowText()</span>
+                </div>
+            </div>
+
+            <div class="shipment-workflow-card">
+                <div class="shipment-workflow-card-label">Posting</div>
+                <div class="shipment-workflow-card-value">
+                    <span class="@GetPostingWorkflowPillClass()">@GetPostingWorkflowText()</span>
+                </div>
+            </div>
+
+            <div class="shipment-workflow-card">
+                <div class="shipment-workflow-card-label">Packing Slip</div>
+                <div class="shipment-workflow-card-value">
+                    @GetPackingSlipWorkflowText()
+                </div>
+            </div>
+        </div>
+                <!-- PRODUCTION_HANDOFF_PANEL -->
+        <div style="display:none; gap:16px; align-items:stretch; flex-wrap:wrap; margin-top:18px; margin-bottom:16px;">
+            <div style="flex:1 1 520px; min-width:360px; border:2px solid #cfd8dc; border-radius:10px; padding:14px; background:#ffffff; box-shadow:0 1px 2px rgba(0,0,0,0.06);">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; border-bottom:1px solid #e2e2e2; padding-bottom:6px;">
+                    <h3 style="margin:0;">Operational Handoff</h3>
+
+                    @if (ProductionSummary is not null && ProductionSummary.ProductionOrderId > 0)
+                    {
+                        <button type="button" @onclick="OpenProductionOrderFromShipmentAsync">
+                            Open Production Order
+                        </button>
+                    }
+                </div>
+
+                @if (ProductionSummary is null)
+                {
+                    <div style="color:#666;">
+                        No linked production order details were found for this shipment.
+                    </div>
+                }
+                else
+                {
+                    <div style="display:grid; grid-template-columns:170px 1fr; gap:6px 14px;">
+                        <div style="font-weight:700;">Production Order</div>
+                        <div>@DisplayTrace(ProductionSummary.ProductionOrderNumber)</div>
+
+                        <div style="font-weight:700;">Production Status</div>
+                        <div>@DisplayTrace(ProductionSummary.ProductionStatus)</div>
+
+                        <div style="font-weight:700;">Revision Gate</div>
+                        <div>@(ShipmentGateStatus?.ShipmentBlocked == true ? "Blocked" : "Clear")</div>
+
+                        <div style="font-weight:700;">Latest Revision</div>
+                        <div>
+                            @(ShipmentGateStatus?.LatestAppliedRevisionNo.HasValue == true
+                                ? $"Revision #{ShipmentGateStatus.LatestAppliedRevisionNo.Value}"
+                                : "No applied revision")
+                        </div>
+
+                        <div style="font-weight:700;">Acknowledged</div>
+                        <div>
+                            @(ShipmentGateStatus?.AcknowledgedAt.HasValue == true
+                                ? $"{DisplayTrace(ShipmentGateStatus.AcknowledgedBy)} on {ShipmentGateStatus.AcknowledgedAt.Value.ToString("MM/dd/yyyy")}"
+                                : "Not acknowledged / not required")
+                        </div>
+
+                        <div style="font-weight:700;">Print Packet</div>
+                        <div>
+                            @(ProductionSummary.LastPrintPacketPrintedAt.HasValue
+                                ? $"Printed {ProductionSummary.LastPrintPacketPrintedAt.Value.ToString("MM/dd/yyyy")} by {DisplayTrace(ProductionSummary.LastPrintPacketPrintedBy)}"
+                                : "Not printed")
+                        </div>
+
+                        <div style="font-weight:700;">Gate Message</div>
+                        <div>@DisplayTrace(ShipmentGateStatus?.GateMessage)</div>
+                    </div>
+                }
+            </div>
+
+            <div style="flex:1 1 420px; min-width:360px; border:2px solid #cfd8dc; border-radius:10px; padding:14px; background:#ffffff; box-shadow:0 1px 2px rgba(0,0,0,0.06);">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; border-bottom:1px solid #e2e2e2; padding-bottom:6px;">
+                    <h3 style="margin:0;">Shipment Posting Guard</h3>
+                </div>
+
+                <div style="display:grid; grid-template-columns:150px 1fr; gap:6px 12px;">
+                    <div style="font-weight:700;">Posting Status</div>
+                    <div>
+                        @if (PostingGuard?.CanPost == true)
+                        {
+                            <span style="background:#d1e7dd; color:#0f5132; border:1px solid #badbcc; border-radius:999px; padding:3px 9px; font-weight:800;">Ready</span>
+                        }
+                        else
+                        {
+                            <span style="background:#f8d7da; color:#842029; border:1px solid #f5c2c7; border-radius:999px; padding:3px 9px; font-weight:800;">Blocked</span>
+                        }
+                    </div>
+
+                    <div style="font-weight:700;">Packing Slip</div>
+                    <div>@(PostingGuard?.PackingSlipPrinted == true ? "Printed" : "Optional before posting")</div>
+
+                    <div style="font-weight:700;">Inventory</div>
+                    <div>
+                        @(PostingGuard?.InventoryReady == true
+                            ? "Ready"
+                            : $"{PostingGuard?.InventoryShortCount ?? 0} line(s) short or missing inventory")
+                    </div>
+
+                    <div style="font-weight:700;">Prior Posting</div>
+                    <div>@(PostingGuard?.AlreadyPosted == true ? "Already posted" : "No prior post found")</div>
+
+                    <div style="font-weight:700;">Gate</div>
+                    <div>@(IsShipmentPostBlockedByGate ? "Blocked" : "Clear")</div>
+
+                    <div style="font-weight:700;">Posting Message</div>
+                    <div>@DisplayTrace(PostingGuard?.Message)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SHIPMENT_MESSAGE_BANNER -->
+@if (ShipmentGateStatus is null)
+        {
+            <div class="shipping-gate-banner-info">
+                Shipment gate status is loading.
+            </div>
+        }
+        else if (ShipmentGateStatus.ShipmentBlocked)
+        {
+            <div class="shipping-gate-banner-warning">
+                @ShipmentGateStatus.GateMessage
+            </div>
+        }
+        else if (ShipmentGateStatus.LatestAppliedRevisionNo is null)
+        {
+            <div class="shipping-gate-banner-info">
+                @ShipmentGateStatus.GateMessage
+            </div>
+        }
+        else
+        {
+            <div class="shipping-gate-banner-success">
+                @ShipmentGateStatus.GateMessage
+            </div>
+        }
+<div style="margin-top:16px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button @onclick="SaveShippingInfoAsync">Save Shipping Info</button>
+            <button @onclick="BackToShipments">Back to Shipments</button>
+            <button @onclick="PrintPackingSlipAsync">Print Packing Slip</button>
+
+            @if (!IsShipped)
+            {
+<button @onclick="PostShipmentAsync" disabled="@IsShipmentPostBlocked">
+                    Post Shipment
+                </button>
+            }
+        </div>
+    </div>
+
+
+    <ShipmentInventoryAllocationPanel ShipmentId="ShipmentId"
+                                  IsShipped="IsShipped"
+                                  OnAllocationChanged="RefreshShipmentChildPanelsAsync" />
+
+    <ShipmentInventoryPostingReadiness @ref="InventoryReadinessRef" ShipmentId="ShipmentId" />
+
+<ShipmentCustomerLines ShipmentId="ShipmentId" />
+
+<ShipmentPackingSlipPrintHistory @ref="PackingSlipPrintHistoryRef" ShipmentId="ShipmentId" />
+
+<ShipmentPostAuditHistory @ref="PostAuditHistoryRef" ShipmentId="ShipmentId" />
+
+
+}
+
+<ShipmentPackingSlipPrint ShipmentId="ShipmentId" />
+
+@code {
+    private static readonly string[] CarrierOptions =
+    {
+        "FedEx - Ground",
+        "FedEx - Priority Overnight",
+        "FedEx - Standard Overnight",
+        "FedEx - Overnight Freight",
+        "FedEx - 2 Day",
+        "FedEx - Express Saver",
+        "FedEx - International Economy",
+        "FedEx - International Priority",
+        "FedEx - International O/S",
+        "FedEx - Freight",
+        "FedEx - Other",
+        "UPS - Ground",
+        "UPS - Next Day Air",
+        "UPS - Next Day Air Saver",
+        "UPS - Next Day Air Early",
+        "UPS - 2nd Day Air",
+        "UPS - Express",
+        "XPO Logistics",
+        "Freight Forwarder",
+        "Third Party Provider",
+        "Customer Pickup",
+        "Other"
+    };
+
+    private static string DisplayTrace(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private ShipmentPackingSlipPrintHistory? PackingSlipPrintHistoryRef;
+
+    private ShipmentInventoryPostingReadiness? InventoryReadinessRef;
+
+    private ShipmentPostAuditHistory? PostAuditHistoryRef;
+
+    private ShipmentDetailGateStatus? ShipmentGateStatus;
+    private ShipmentProductionSummary? ProductionSummary;
+    private ShipmentPostingGuardSummary? PostingGuard;
+    private bool IsShipmentPostBlockedByGate => ShipmentGateStatus?.ShipmentBlocked == true;
+    private bool IsShipmentPostBlocked => IsShipmentPostBlockedByGate || PostingGuard?.CanPost != true;
+
+    [Parameter] public long ShipmentId { get; set; }
+
+    private ShipmentHeaderDto? Header;
+    private List<ShipmentLineDto> Lines = new();
+
+    private string Message = "";
+    private bool IsError = false;
+
+    private DateTime? EditShipDate;
+    private string EditCarrier = string.Empty;
+    private string EditTrackingNumber = string.Empty;
+
+    private bool SortAscending = true;
+    private string SortColumn = nameof(ShipmentLineDto.LineNo);
+
+    private bool IsShipped => Header?.Status == "SHIPPED";
+
+    private string GetPostingWorkflowText()
+    {
+        if (IsShipped)
+            return "Posted";
+
+        if (PostingGuard?.CanPost == true)
+            return "Ready";
+
+        return "Needs Action";
+    }
+
+    private string GetPostingWorkflowPillClass()
+    {
+        if (IsShipped)
+            return "shipment-workflow-pill ready";
+
+        if (PostingGuard?.CanPost == true)
+            return "shipment-workflow-pill ready";
+
+        return "shipment-workflow-pill warning";
+    }
+
+    private string GetInventoryWorkflowText()
+    {
+        if (PostingGuard?.InventoryReady == true)
+            return "Ready";
+
+        if (PostingGuard is null)
+            return "Checking";
+
+        return "Review";
+    }
+
+    private string GetInventoryWorkflowPillClass()
+    {
+        if (PostingGuard?.InventoryReady == true)
+            return "shipment-workflow-pill ready";
+
+        return "shipment-workflow-pill warning";
+    }
+
+    private string GetPackingSlipWorkflowText()
+    {
+        if (PostingGuard?.PackingSlipPrinted == true)
+            return "Printed";
+
+        return "Optional";
+    }
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Header = await ShipmentService.GetShipmentAsync(ShipmentId);
+        EditShipDate = Header?.ShipDate;
+        EditCarrier = Header?.Carrier ?? string.Empty;
+        EditTrackingNumber = Header?.TrackingNumber ?? string.Empty;
+
+        Lines = await ShipmentService.GetShipmentLinesAsync(ShipmentId);
+
+        
+        await LoadShipmentGateStatusAsync();
+        await LoadProductionSummaryAsync();
+        await LoadShipmentPostingGuardAsync();
+ApplySort();
+    }
+
+    private async Task LoadShipmentGateStatusAsync()
+    {
+        ShipmentGateStatus = null;
+
+        if (Header?.ProductionOrderId is null || Header.ProductionOrderId <= 0)
+            return;
+
+        using var conn = GetConnectionForShipmentGate();
+
+        ShipmentGateStatus =
+            await conn.QueryFirstOrDefaultAsync<ShipmentDetailGateStatus>(
+                "dbo.usp_ProductionShipmentGate_GetStatus",
+                new { Header.ProductionOrderId },
+                commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private SqlConnection GetConnectionForShipmentGate()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+
+    private async Task LoadProductionSummaryAsync()
+    {
+        ProductionSummary = null;
+
+        if (Header?.ProductionOrderId is null || Header.ProductionOrderId <= 0)
+            return;
+
+        using var conn = GetConnectionForShipmentGate();
+
+        const string sql = @"
+SELECT TOP (1)
+    po.ProductionOrderId,
+    po.ProductionOrderNumber,
+    po.Status AS ProductionStatus,
+    po.DueDate,
+    lastPrint.ProductionPrintPacketAuditId AS LastPrintPacketAuditId,
+    lastPrint.PrintedAt AS LastPrintPacketPrintedAt,
+    lastPrint.PrintedBy AS LastPrintPacketPrintedBy
+FROM dbo.ProductionOrder po
+OUTER APPLY
+(
+    SELECT TOP (1)
+        ppa.ProductionPrintPacketAuditId,
+        ppa.PrintedAt,
+        ppa.PrintedBy
+    FROM dbo.ProductionPrintPacketAudit ppa
+    WHERE ppa.ProductionOrderId = po.ProductionOrderId
+    ORDER BY ppa.PrintedAt DESC, ppa.ProductionPrintPacketAuditId DESC
+) lastPrint
+WHERE po.ProductionOrderId = @ProductionOrderId;";
+
+        ProductionSummary =
+            await conn.QueryFirstOrDefaultAsync<ShipmentProductionSummary>(
+                sql,
+                new { ProductionOrderId = Header.ProductionOrderId });
+    }
+
+    private Task OpenProductionOrderFromShipmentAsync()
+    {
+        if (ProductionSummary is not null && ProductionSummary.ProductionOrderId > 0)
+        {
+            Nav.NavigateTo($"/production-orders/{ProductionSummary.ProductionOrderId}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private sealed class ShipmentProductionSummary
+    {
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public string? ProductionStatus { get; set; }
+        public DateTime? DueDate { get; set; }
+        public long? LastPrintPacketAuditId { get; set; }
+        public DateTime? LastPrintPacketPrintedAt { get; set; }
+        public string? LastPrintPacketPrintedBy { get; set; }
+    }
+
+
+    private async Task LoadShipmentPostingGuardAsync()
+    {
+        PostingGuard = new ShipmentPostingGuardSummary
+        {
+            CanPost = false,
+            Message = "Posting readiness has not been verified."
+        };
+
+        if (ShipmentId <= 0)
+            return;
+
+        if (IsShipped)
+        {
+            PostingGuard = new ShipmentPostingGuardSummary
+            {
+                AlreadyPosted = true,
+                PackingSlipPrinted = true,
+                InventoryReady = true,
+                CanPost = false,
+                Message = "Shipment is already shipped/posted."
+            };
+
+            return;
+        }
+
+        using var conn = GetConnectionForShipmentGate();
+
+        var packingSlipCount = await conn.ExecuteScalarAsync<int>(
+            @"
+            SELECT COUNT(1)
+            FROM dbo.ShipmentPackingSlipPrintAudit
+            WHERE ShipmentId = @ShipmentId;
+            ",
+            new { ShipmentId });
+
+        var existingPostCount = await conn.ExecuteScalarAsync<int>(
+            @"
+            SELECT COUNT(1)
+            FROM dbo.ShipmentPostAudit
+            WHERE ShipmentId = @ShipmentId;
+            ",
+            new { ShipmentId });
+
+        var readinessRows =
+            (await conn.QueryAsync<ShipmentPostingReadinessGuardRow>(
+                "dbo.usp_ShipmentInventoryPostingReadiness_Get",
+                new { ShipmentId },
+                commandType: System.Data.CommandType.StoredProcedure))
+            .ToList();
+
+        var packingSlipPrinted = packingSlipCount > 0;
+        var alreadyPosted = existingPostCount > 0;
+        var hasReadinessRows = readinessRows.Count > 0;
+        var shortCount = readinessRows.Count(x => !x.IsReady);
+        var inventoryReady = hasReadinessRows && shortCount == 0;        var shippingInfoReady =
+            EditShipDate.HasValue
+            && !string.IsNullOrWhiteSpace(EditCarrier)
+            && !string.IsNullOrWhiteSpace(EditTrackingNumber);
+
+        var canPost =
+            !IsShipmentPostBlockedByGate
+            && !alreadyPosted
+            && inventoryReady
+            && shippingInfoReady;        var message =
+            IsShipmentPostBlockedByGate
+                ? ShipmentGateStatus?.GateMessage ?? "Shipment is blocked by production/revision gate."
+                : alreadyPosted
+                    ? "Shipment already has a posting audit record."
+                    : !EditShipDate.HasValue
+                        ? "Ship Date is required before posting."
+                        : string.IsNullOrWhiteSpace(EditCarrier)
+                            ? "Carrier is required before posting."
+                            : string.IsNullOrWhiteSpace(EditTrackingNumber)
+                                ? "Tracking number is required before posting."
+                                : !hasReadinessRows
+                                    ? "Inventory readiness could not be verified."
+                                    : !inventoryReady
+                                        ? $"{shortCount} line(s) are short or missing inventory."
+                                        : "Shipment is ready to post.";
+
+        PostingGuard = new ShipmentPostingGuardSummary
+        {
+            PackingSlipPrinted = packingSlipPrinted,
+            AlreadyPosted = alreadyPosted,
+            InventoryReady = inventoryReady,
+            InventoryShortCount = shortCount,
+            CanPost = canPost,
+            Message = message
+        };
+    }
+
+    private sealed class ShipmentPostingGuardSummary
+    {
+        public bool PackingSlipPrinted { get; set; }
+        public bool InventoryReady { get; set; }
+        public int InventoryShortCount { get; set; }
+        public bool AlreadyPosted { get; set; }
+        public bool CanPost { get; set; }
+        public string? Message { get; set; }
+    }
+
+    private sealed class ShipmentPostingReadinessGuardRow
+    {
+        public long ShipmentId { get; set; }
+        public long? ShipmentLineId { get; set; }
+        public long? InventoryItemId { get; set; }
+        public decimal NeededQty { get; set; }
+        public decimal OnHandQty { get; set; }
+        public decimal AllocatedQty { get; set; }
+        public decimal AvailableQty { get; set; }
+        public bool IsMatched { get; set; }
+        public bool IsReady { get; set; }
+        public string? ReadinessMessage { get; set; }
+    }
+
+private async Task PostShipmentAsync()
+    {
+        ClearMessage();
+
+        EditCarrier = (EditCarrier ?? string.Empty).Trim();
+        EditTrackingNumber = (EditTrackingNumber ?? string.Empty).Trim();
+
+        var saveError = await ShipmentService.UpdateShippingInfoAsync(
+            ShipmentId,
+            EditShipDate,
+            EditCarrier,
+            EditTrackingNumber);
+
+        if (!string.IsNullOrWhiteSpace(saveError))
+        {
+            SetError(saveError);
+            return;
+        }
+await LoadShipmentPostingGuardAsync();
+
+        if (IsShipmentPostBlocked)
+        {
+            SetError(PostingGuard?.Message ?? ShipmentGateStatus?.GateMessage ?? "Shipment posting is blocked by readiness guard.");
+            return;
+        }
+
+        var error = await ShipmentService.PostShipmentToInventoryAsync(ShipmentId);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess("Shipment posted.");
+
+        await LoadAsync();
+    }
+
+    private sealed class ShipmentDetailGateStatus
+    {
+        public long ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+
+        public long? LatestMatchingPrintAuditId { get; set; }
+        public string? LatestMatchingPrintedBy { get; set; }
+        public DateTime? LatestMatchingPrintedAt { get; set; }
+        public string? LatestMatchingPrintStatus { get; set; }
+
+        public bool RequiresAcknowledgement { get; set; }
+        public bool RequiresPacketPrint { get; set; }
+        public bool ShipmentBlocked { get; set; }
+        public string? GateMessage { get; set; }
+    }
+    private async Task RefreshShipmentChildPanelsAsync()
+    {
+        if (InventoryReadinessRef is not null)
+        {
+            await InventoryReadinessRef.RefreshAsync();
+        }
+
+        if (PostAuditHistoryRef is not null)
+        {
+            await PostAuditHistoryRef.RefreshAsync();
+        }
+
+        await LoadShipmentPostingGuardAsync();
+    }
+    private async Task SaveShippingInfoAsync()
+    {
+        ClearMessage();
+
+        var error = await ShipmentService.UpdateShippingInfoAsync(
+            ShipmentId,
+            EditShipDate,
+            EditCarrier,
+            EditTrackingNumber);
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            SetError(error);
+            return;
+        }
+
+        SetSuccess("Shipping info saved.");
+
+        if (InventoryReadinessRef is not null)
+        {
+            await InventoryReadinessRef.RefreshAsync();
+        }
+
+        await LoadAsync();
+    }
+    private async Task SaveShipmentPostAuditAsync()
+    {
+        using var conn = GetConnectionForShipmentGate();
+
+        await conn.QueryFirstOrDefaultAsync<ShipmentPostAuditSaveResult>(
+            "dbo.usp_ShipmentPostAudit_Save",
+            new
+            {
+                ShipmentId,
+                PostedBy = "ERP"
+            },
+            commandType: System.Data.CommandType.StoredProcedure);
+
+        if (PostAuditHistoryRef is not null)
+        {
+            await PostAuditHistoryRef.RefreshAsync();
+        }
+
+        await LoadShipmentPostingGuardAsync();
+    }
+
+        private async Task SavePackingSlipPrintAuditAsync()
+    {
+        using var conn = GetConnectionForShipmentGate();
+
+        await conn.QueryFirstOrDefaultAsync<PackingSlipPrintAuditSaveResult>(
+            "dbo.usp_ShipmentPackingSlipPrintAudit_Save",
+            new
+            {
+                ShipmentId,
+                PrintedBy = "ERP"
+            },
+            commandType: System.Data.CommandType.StoredProcedure);
+    }
+
+    private sealed class PackingSlipPrintAuditSaveResult
+    {
+        public long ShipmentPackingSlipPrintAuditId { get; set; }
+        public long ShipmentId { get; set; }
+        public string? ShipmentNumber { get; set; }
+        public string? ShipmentStatus { get; set; }
+        public string? ShipmentGateStatus { get; set; }
+        public string? ShipmentGateMessage { get; set; }
+        public int LineCount { get; set; }
+        public decimal? TotalQtyShipped { get; set; }
+        public string? PrintedBy { get; set; }
+        public DateTime PrintedAt { get; set; }
+    }
+private async Task PrintPackingSlipAsync()
+    {
+        await SavePackingSlipPrintAuditAsync();
+
+        if (PackingSlipPrintHistoryRef is not null)
+        {
+            await PackingSlipPrintHistoryRef.RefreshAsync();
+        }
+
+        await LoadShipmentPostingGuardAsync();
+
+        await JS.InvokeVoidAsync("window.print");
+    }
+
+    private sealed class ShipmentPostAuditSaveResult
+    {
+        public long ShipmentPostAuditId { get; set; }
+        public long ShipmentId { get; set; }
+        public string? ShipmentNumber { get; set; }
+        public long? ProductionOrderId { get; set; }
+        public string? ProductionOrderNumber { get; set; }
+        public long? SalesOrderId { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? StatusAtPost { get; set; }
+        public DateTime? ShipDate { get; set; }
+        public string? Carrier { get; set; }
+        public string? TrackingNumber { get; set; }
+        public long? LatestAppliedSalesOrderRevisionId { get; set; }
+        public int? LatestAppliedRevisionNo { get; set; }
+        public DateTime? LatestAppliedRevisionAppliedAt { get; set; }
+        public long? ProductionRevisionAcknowledgementId { get; set; }
+        public string? AcknowledgedBy { get; set; }
+        public DateTime? AcknowledgedAt { get; set; }
+        public long? LatestMatchingPrintAuditId { get; set; }
+        public string? LatestMatchingPrintedBy { get; set; }
+        public DateTime? LatestMatchingPrintedAt { get; set; }
+        public string? ShipmentGateStatus { get; set; }
+        public string? ShipmentGateMessage { get; set; }
+        public string? PostedBy { get; set; }
+        public DateTime PostedAt { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+    }
+    private void BackToShipments()
+    {
+        Nav.NavigateTo("/shipments");
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = true;
+        }
+
+        ApplySort();
+    }
+
+    private void ApplySort()
+    {
+        Func<ShipmentLineDto, object?> keySelector = SortColumn switch
+        {
+            nameof(ShipmentLineDto.LineNo) => x => x.LineNo,
+            nameof(ShipmentLineDto.ProductName) => x => x.ProductName,
+            nameof(ShipmentLineDto.Brand) => x => x.Brand,
+            nameof(ShipmentLineDto.ProductType) => x => x.ProductType,
+            nameof(ShipmentLineDto.Quantity) => x => x.Quantity,
+            nameof(ShipmentLineDto.QuantityShipped) => x => x.QuantityShipped,
+            nameof(ShipmentLineDto.Status) => x => x.Status,
+            _ => x => x.LineNo
+        };
+
+        Lines = SortAscending
+            ? Lines.OrderBy(keySelector).ToList()
+            : Lines.OrderByDescending(keySelector).ToList();
+    }
+
+    private void ClearMessage()
+    {
+        Message = "";
+        IsError = false;
+    }
+
+    private void SetSuccess(string message)
+    {
+        Message = message;
+        IsError = false;
+    }
+
+    private void SetError(string message)
+    {
+        Message = message;
+        IsError = true;
+    }
+
+    private string GetMessageStyle()
+    {
+        return IsError
+            ? "background:#f8d7da; border:1px solid #f5c2c7; padding:8px; margin-bottom:12px;"
+            : "background:#d1e7dd; border:1px solid #badbcc; padding:8px; margin-bottom:12px;";
+    }
+
+    private string FormatQty(decimal? value)
+    {
+    	return (value ?? 0).ToString("N0");
+    }
+
+    private string GetStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "READY" => "background:#cfe2ff; padding:4px 8px; border-radius:4px;",
+            "SHIPPED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "CANCELLED" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            _ => "background:#e2e3e5; padding:4px 8px; border-radius:4px;"
+        };
+    }
+
+    private string GetLineStatusStyle(string? status)
+    {
+        return status switch
+        {
+            "READY" => "background:#cfe2ff; padding:4px 8px; border-radius:4px;",
+            "SHIPPED" => "background:#d1e7dd; padding:4px 8px; border-radius:4px;",
+            "CANCELLED" => "background:#f8d7da; padding:4px 8px; border-radius:4px;",
+            _ => "background:#e2e3e5; padding:4px 8px; border-radius:4px;"
+        };
+    }
+}
+
+
+
+

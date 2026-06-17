@@ -1,0 +1,717 @@
+@page "/sales-orders/{SalesOrderId:long}"
+@rendermode InteractiveServer
+
+@using Dapper
+
+@inject ISalesOrderService SalesOrderService
+@inject IProductionOrderService ProductionOrderService
+@inject NavigationManager Nav
+
+<PageTitle>Sales Order</PageTitle>
+
+<style>
+    .sales-order-parts-bylines {
+        margin: 4px 0 8px 0;
+        padding: 8px 10px;
+        border-left: 4px solid #0b5d2a;
+        background: #f4fbf6;
+        font-size: 13px;
+    }
+
+    .sales-order-part-byline {
+        margin-top: 3px;
+        padding-left: 12px;
+    }
+</style>
+
+
+@if (Header is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div style="border:1px solid #ddd; padding:16px; border-radius:8px; margin-bottom:12px;">
+
+        
+        @* Traceability Chain *@
+        <div style="border:1px solid #d7d7d7; border-radius:8px; padding:12px; margin-bottom:16px;">
+            <div style="display:grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap:10px;">
+                <div style="border:1px solid #ddd; border-radius:6px; padding:8px 10px;">
+                    <div style="font-size:12px; color:#666;">Quote #</div>
+                    <strong>@DisplayTrace(Header.QuoteNumber ?? Header.EstimateNumber)</strong>
+                </div>
+
+                <div style="border:1px solid #ddd; border-radius:6px; padding:8px 10px;">
+                    <div style="font-size:12px; color:#666;">Sales Order #</div>
+                    <strong>@DisplayTrace(Header.SalesOrderNumber)</strong>
+                </div>
+
+                <div style="border:1px solid #ddd; border-radius:6px; padding:8px 10px;">
+                    <div style="font-size:12px; color:#666;">Production Order #</div>
+                    <strong>@DisplayTrace(Header.ProductionOrderNumber)</strong>
+                </div>
+            </div>
+        </div>
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div>
+                <h3 style="margin-bottom:6px;">
+                    Sales Order @Header.SalesOrderNumber
+                </h3>
+
+                <div style="
+                    display:inline-block;
+                    background:#0d6efd;
+                    color:white;
+                    font-weight:700;
+                    padding:4px 10px;
+                    border-radius:999px;
+                    font-size:13px;">
+                    PRICING FROZEN
+                </div>
+            </div>
+
+            @if (Header.ProductionOrderId.HasValue)
+            {
+                <div style="
+                    border:1px solid #198754;
+                    color:#0f5132;
+                    background:#d1e7dd;
+                    padding:8px 12px;
+                    border-radius:6px;
+                    font-weight:700;">
+                    Released to Production: @Header.ProductionOrderNumber
+                </div>
+            }
+            else if (Header.Status != "IN_PRODUCTION"
+                && Header.Status != "COMPLETE")
+            {
+                <button @onclick="ReleaseToProductionAsync">
+                    Release to Production
+                </button>
+            }
+        </div>
+
+        <div style="
+            background:#e7f1ff;
+            border:1px solid #9ec5fe;
+            color:#084298;
+            padding:10px;
+            margin-bottom:14px;
+            border-radius:6px;">
+
+            This Sales Order contains frozen pricing copied
+            from the originating quote at conversion time.
+        </div>
+
+        <div style="
+            display:grid;
+            grid-template-columns:1fr 1fr 1fr;
+            gap:12px;">
+
+            <div>
+                <strong>Customer</strong><br />
+                @Header.CustomerName
+            </div>
+
+            <div>
+                <strong>Status</strong><br />
+                @Header.Status
+            </div>
+
+            <div>
+                <strong>Linked Quote</strong><br />
+                <SalesOrderLinkedQuoteInline SalesOrderId="SalesOrderId" />
+            </div>
+            <div>
+            </div>
+            <div>
+            </div>
+            <div>
+                <strong>Requested Ship</strong><br />
+                @(Header.RequestedShipDate?.ToString("MM/dd/yyyy"))
+            </div>
+        </div>
+    </div>
+
+    <div style="margin-bottom:12px; display:flex; gap:10px;">
+        <button @onclick='() => ActiveTab = "LINES"'>
+            Lines
+        </button>
+
+        <button @onclick='() => ActiveTab = "AUDIT"'>
+            Pricing Audit
+        </button>
+    </div>
+
+    @if (ActiveTab == "LINES")
+    {
+        <table class="table">
+
+            <thead>
+                <tr>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("LINE")'>Line @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "LINE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("MODE")'>Mode @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "MODE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("PRODUCT")'>Product @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "PRODUCT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("DESIGN")'>Design Name @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "DESIGN")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("BRAND")'>Brand @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "BRAND")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("PRODUCT_TYPE")'>Product Type @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "PRODUCT_TYPE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("SUBSTRATE")'>Substrate @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "SUBSTRATE")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("WIDTH")'>W Ft @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "WIDTH")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("HEIGHT")'>H Ft @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "HEIGHT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("SQFT")'>SqFt Total @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "SQFT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("QTY")'>Qty @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "QTY")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("UNIT")'>Unit @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "UNIT")</th>
+                    <th style="cursor:pointer;" @onclick='() => SortSalesOrderLines("TOTAL")'>Total @SortIndicator(SalesOrderLineSort, SalesOrderLineSortAscending, "TOTAL")</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                @foreach (var line in SortedSalesOrderLines)
+                {
+                    var isPartsLine = line.PartsFlag;
+                    var widthDisplay = isPartsLine
+                        ? ((line.PartsTotalWidthIn ?? 0m) / 12m).ToString("N2")
+                        : ((line.WidthIn ?? 0m) / 12m).ToString("N2");
+                    var heightDisplay = isPartsLine
+                        ? ((line.PartsTotalHeightIn ?? 0m) / 12m).ToString("N2")
+                        : ((line.HeightIn ?? 0m) / 12m).ToString("N2");
+                    var sqftDisplay = isPartsLine
+                        ? (line.SqFt ?? 0m).ToString("N2")
+                        : (line.SqFt ?? 0m).ToString("N2");
+                    var partsDisplay = isPartsLine
+                        ? (string.IsNullOrWhiteSpace(line.PartsSummary) ? "Parts" : line.PartsSummary)
+                        : "";
+                    var modeDisplay = isPartsLine ? "Multiple" : "Single";
+
+                    <tr>
+                        <td>@line.LineNo</td>
+
+                        <td>@modeDisplay</td>
+
+                        <td>@line.ProductName</td>
+
+                        <td>@line.DesignName</td>
+
+                        <td>@line.Brand</td>
+
+                        <td>@line.ProductType</td>
+
+                        <td>@line.Product</td>
+
+                        <td>@widthDisplay</td>
+
+                        <td>@heightDisplay</td>
+
+                        <td>@sqftDisplay</td>
+
+                        <td>@line.Quantity?.ToString("N1")</td>
+
+                        <td>@line.UnitPrice?.ToString("N2")</td>
+
+                        <td>@line.LineExtended?.ToString("N2")</td>
+                    </tr>
+
+                    @if (isPartsLine && !string.IsNullOrWhiteSpace(line.PartsSummary))
+                    {
+                        <tr>
+                            <td></td>
+                            <td colspan="11">
+                                <div class="sales-order-parts-bylines">
+                                    <strong>Parts:</strong>
+                                    @foreach (var partLine in GetPartBylines(line.PartsSummary))
+                                    {
+                                        <div class="sales-order-part-byline">@partLine</div>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+
+            </tbody>
+
+        </table>
+    }
+
+    @if (ActiveTab == "AUDIT")
+    {
+        <div style="
+            border:1px solid #ddd;
+            border-radius:8px;
+            padding:12px;">
+
+            <h4>Frozen Pricing Audit</h4>
+
+            <table class="table">
+
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("LINE")'>Line @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "LINE")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("STATUS")'>Status @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "STATUS")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("PRODUCT")'>Product @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "PRODUCT")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("SQFT")'>SqFt Total @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "SQFT")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("TIER")'>Tier @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "TIER")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("UNIT")'>Unit @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "UNIT")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("TOTAL")'>Total @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "TOTAL")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("BASESKU")'>BaseSku @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "BASESKU")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("FROZEN_BY")'>Frozen By @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "FROZEN_BY")</th>
+                        <th style="cursor:pointer;" @onclick='() => SortPricingAudit("FROZEN_AT")'>Frozen At @SortIndicator(PricingAuditSort, PricingAuditSortAscending, "FROZEN_AT")</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @foreach (var row in SortedPricingAudit)
+                    {
+                        <tr>
+
+                            <td>@row.LineNo</td>
+
+                            <td>
+
+                                @if (row.AuditSeverity == "ERROR")
+                                {
+                                    <span style="
+                                        background:#dc3545;
+                                        color:white;
+                                        padding:3px 8px;
+                                        border-radius:999px;
+                                        font-size:12px;">
+                                        ERROR
+                                    </span>
+                                }
+                                else if (row.AuditSeverity == "WARNING")
+                                {
+                                    <span style="
+                                        background:#ffc107;
+                                        color:black;
+                                        padding:3px 8px;
+                                        border-radius:999px;
+                                        font-size:12px;">
+                                        WARNING
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span style="
+                                        background:#198754;
+                                        color:white;
+                                        padding:3px 8px;
+                                        border-radius:999px;
+                                        font-size:12px;">
+                                        OK
+                                    </span>
+                                }
+
+                            </td>
+
+                            <td>@row.ProductSubstrate</td>
+
+                            <td>@row.PricingMeasure?.ToString("N2")</td>
+
+                            <td>@row.PricingTierNo</td>
+
+                            <td>@row.FinalUnitPrice?.ToString("N2")</td>
+
+                            <td>@row.LineTotal?.ToString("N2")</td>
+
+                            <td>@row.BaseSkuId</td>
+
+                            <td>@row.PricingFrozenBy</td>
+
+                            <td>@row.PricingFrozenAt?.ToString("MM/dd/yyyy")</td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+    }
+}
+
+
+<!-- SALES_ORDER_WORKFLOW_HANDOFF_PANEL -->
+<div style="border:1px solid #d7d7d7; border-radius:8px; padding:14px; margin-bottom:16px; background:#fafafa;">
+    <div style="display:flex; justify-content:space-between; gap:14px; align-items:flex-start; flex-wrap:wrap;">
+        <div>
+            <h3 style="margin:0 0 10px 0;">Workflow Handoff</h3>
+
+            <div style="display:grid; grid-template-columns:170px 1fr; gap:6px 14px;">
+                <div style="font-weight:700;">Production Order</div>
+                <div>
+                    @if (WorkflowSummary?.ProductionOrderId > 0)
+                    {
+                        @DisplayTrace(WorkflowSummary.ProductionOrderNumber)
+                    }
+                    else
+                    {
+                        <span>Not created</span>
+                    }
+                </div>
+
+                <div style="font-weight:700;">Production Status</div>
+                <div>@DisplayTrace(WorkflowSummary?.ProductionStatus)</div>
+
+                <div style="font-weight:700;">Shipment</div>
+                <div>
+                    @if (WorkflowSummary?.ShipmentId > 0)
+                    {
+                        @DisplayTrace(WorkflowSummary.ShipmentNumber)
+                    }
+                    else
+                    {
+                        <span>Not created</span>
+                    }
+                </div>
+
+                <div style="font-weight:700;">Shipment Status</div>
+                <div>@DisplayTrace(WorkflowSummary?.ShipmentStatus)</div>
+
+                <div style="font-weight:700;">Packing Slip</div>
+                <div>
+                    @(WorkflowSummary?.LastPackingSlipPrintedAt.HasValue == true
+                        ? $"Printed {WorkflowSummary.LastPackingSlipPrintedAt.Value.ToString("MM/dd/yyyy")} by {DisplayTrace(WorkflowSummary.LastPackingSlipPrintedBy)}"
+                        : "Not printed")
+                </div>
+
+                <div style="font-weight:700;">Inventory Posted</div>
+                <div>
+                    @(WorkflowSummary?.LastShipmentPostedAt.HasValue == true
+                        ? $"Posted {WorkflowSummary.LastShipmentPostedAt.Value.ToString("MM/dd/yyyy")} by {DisplayTrace(WorkflowSummary.LastShipmentPostedBy)}"
+                        : "Not posted")
+                </div>
+
+                <div style="font-weight:700;">Ship Date</div>
+                <div>@(WorkflowSummary?.ShipDate.HasValue == true ? WorkflowSummary.ShipDate.Value.ToString("MM/dd/yyyy") : "-")</div>
+
+                <div style="font-weight:700;">Carrier / Tracking</div>
+                <div>@DisplayTrace(WorkflowSummary?.Carrier) / @DisplayTrace(WorkflowSummary?.TrackingNumber)</div>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            @if (WorkflowSummary?.ProductionOrderId > 0)
+            {
+                <button type="button" @onclick="OpenProductionOrderFromSalesOrderAsync">
+                    Open Production Order
+                </button>
+            }
+
+            @if (WorkflowSummary?.ShipmentId > 0)
+            {
+                <button type="button" @onclick="OpenShipmentFromSalesOrderAsync">
+                    Open Shipment
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+<SalesOrderRevisionPanel SalesOrderId="SalesOrderId" />
+@code {
+    private string DisplayQuoteEstimate()
+    {
+        if (Header is not null && !string.IsNullOrWhiteSpace(Header.EstimateNumber))
+            return Header.EstimateNumber;
+
+        if (Header is not null && !string.IsNullOrWhiteSpace(Header.QuoteNumber))
+            return Header.QuoteNumber;
+
+        return "";
+    }
+    private static string DisplayTrace(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    private static string FormatFeet(decimal? inches)
+    {
+        if (!inches.HasValue)
+            return "";
+
+        return $"{(inches.Value / 12m):0.##}";
+    }
+
+    private static string FormatFeet(double? inches)
+    {
+        if (!inches.HasValue)
+            return "";
+
+        return $"{(Convert.ToDecimal(inches.Value) / 12m):0.##}";
+    }
+
+    private static string FormatFeet(int? inches)
+    {
+        if (!inches.HasValue)
+            return "";
+
+        return $"{(Convert.ToDecimal(inches.Value) / 12m):0.##}";
+    }
+
+    private static string FormatSqFt(decimal? sqft)
+    {
+        if (!sqft.HasValue)
+            return "";
+
+        return $"{sqft.Value:0.##}";
+    }
+
+    private static string FormatSqFt(double? sqft)
+    {
+        if (!sqft.HasValue)
+            return "";
+
+        return $"{Convert.ToDecimal(sqft.Value):0.##}";
+    }
+
+    private static string FormatSqFt(int? sqft)
+    {
+        if (!sqft.HasValue)
+            return "";
+
+        return $"{Convert.ToDecimal(sqft.Value):0.##}";
+    }
+
+    private static string FormatInchesAndFeet(decimal? inches)
+    {
+        if (!inches.HasValue)
+            return "";
+
+        var inchValue = inches.Value;
+        var feetValue = inchValue / 12m;
+
+        return $"{inchValue:0.##} in / {feetValue:0.##} ft";
+    }
+
+    private static string FormatInchesAndFeet(double? inches)
+    {
+        if (!inches.HasValue)
+            return "";
+
+        var inchValue = Convert.ToDecimal(inches.Value);
+        var feetValue = inchValue / 12m;
+
+        return $"{inchValue:0.##} in / {feetValue:0.##} ft";
+    }
+
+    private static string FormatInchesAndFeet(int? inches)
+    {
+        if (!inches.HasValue)
+            return "";
+
+        var inchValue = Convert.ToDecimal(inches.Value);
+        var feetValue = inchValue / 12m;
+
+        return $"{inchValue:0.##} in / {feetValue:0.##} ft";
+    }
+
+
+    [Parameter]
+    public long SalesOrderId { get; set; }
+
+    private SalesOrderHeaderDto? Header;
+
+    private SalesOrderWorkflowSummaryDto? WorkflowSummary;
+
+    private List<SalesOrderLineDto> Lines = new();
+
+    private List<SalesOrderPricingAuditDto> PricingAudit = new();
+
+    private string SalesOrderLineSort = "LINE";
+    private bool SalesOrderLineSortAscending = true;
+
+    private string PricingAuditSort = "LINE";
+    private bool PricingAuditSortAscending = true;
+
+    private string ActiveTab = "LINES";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Header =
+            await SalesOrderService
+                .GetSalesOrderHeaderAsync(SalesOrderId);
+
+        Lines =
+            await SalesOrderService
+                .GetSalesOrderLinesAsync(SalesOrderId);
+
+        PricingAudit =
+            await SalesOrderService
+                .GetSalesOrderPricingAuditAsync(SalesOrderId);
+
+        await LoadWorkflowSummaryAsync();
+    }
+
+    private static IEnumerable<string> GetPartBylines(string? partsSummary)
+    {
+        if (string.IsNullOrWhiteSpace(partsSummary))
+            return Enumerable.Empty<string>();
+
+        return partsSummary
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => !string.IsNullOrWhiteSpace(x));
+    }
+    private void OpenQuote()
+    {
+        if (Header?.QuoteId is not null)
+        {
+            Nav.NavigateTo($"/quotes/{Header.QuoteId.Value}");
+        }
+    }
+
+
+    private IEnumerable<SalesOrderLineDto> SortedSalesOrderLines
+    {
+        get
+        {
+            IEnumerable<SalesOrderLineDto> query = Lines;
+
+            query = SalesOrderLineSort switch
+            {
+                "LINE" => SalesOrderLineSortAscending ? query.OrderBy(x => x.LineNo) : query.OrderByDescending(x => x.LineNo),
+                "MODE" => SalesOrderLineSortAscending ? query.OrderBy(x => x.PartsFlag) : query.OrderByDescending(x => x.PartsFlag),
+                "PRODUCT" => SalesOrderLineSortAscending ? query.OrderBy(x => x.ProductName) : query.OrderByDescending(x => x.ProductName),
+                "DESIGN" => SalesOrderLineSortAscending ? query.OrderBy(x => x.DesignName) : query.OrderByDescending(x => x.DesignName),
+                "BRAND" => SalesOrderLineSortAscending ? query.OrderBy(x => x.Brand) : query.OrderByDescending(x => x.Brand),
+                "PRODUCT_TYPE" => SalesOrderLineSortAscending ? query.OrderBy(x => x.ProductType) : query.OrderByDescending(x => x.ProductType),
+                "SUBSTRATE" => SalesOrderLineSortAscending ? query.OrderBy(x => x.Product) : query.OrderByDescending(x => x.Product),
+                "WIDTH" => SalesOrderLineSortAscending ? query.OrderBy(x => x.WidthIn) : query.OrderByDescending(x => x.WidthIn),
+                "HEIGHT" => SalesOrderLineSortAscending ? query.OrderBy(x => x.HeightIn) : query.OrderByDescending(x => x.HeightIn),
+                "SQFT" => SalesOrderLineSortAscending ? query.OrderBy(x => x.SqFt) : query.OrderByDescending(x => x.SqFt),
+                "QTY" => SalesOrderLineSortAscending ? query.OrderBy(x => x.Quantity) : query.OrderByDescending(x => x.Quantity),
+                "UNIT" => SalesOrderLineSortAscending ? query.OrderBy(x => x.UnitPrice) : query.OrderByDescending(x => x.UnitPrice),
+                "TOTAL" => SalesOrderLineSortAscending ? query.OrderBy(x => x.LineExtended) : query.OrderByDescending(x => x.LineExtended),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private IEnumerable<SalesOrderPricingAuditDto> SortedPricingAudit
+    {
+        get
+        {
+            IEnumerable<SalesOrderPricingAuditDto> query = PricingAudit;
+
+            query = PricingAuditSort switch
+            {
+                "LINE" => PricingAuditSortAscending ? query.OrderBy(x => x.LineNo) : query.OrderByDescending(x => x.LineNo),
+                "STATUS" => PricingAuditSortAscending ? query.OrderBy(x => x.AuditSeverity) : query.OrderByDescending(x => x.AuditSeverity),
+                "PRODUCT" => PricingAuditSortAscending ? query.OrderBy(x => x.ProductSubstrate) : query.OrderByDescending(x => x.ProductSubstrate),
+                "SQFT" => PricingAuditSortAscending ? query.OrderBy(x => x.PricingMeasure) : query.OrderByDescending(x => x.PricingMeasure),
+                "TIER" => PricingAuditSortAscending ? query.OrderBy(x => x.PricingTierNo) : query.OrderByDescending(x => x.PricingTierNo),
+                "UNIT" => PricingAuditSortAscending ? query.OrderBy(x => x.FinalUnitPrice) : query.OrderByDescending(x => x.FinalUnitPrice),
+                "TOTAL" => PricingAuditSortAscending ? query.OrderBy(x => x.LineTotal) : query.OrderByDescending(x => x.LineTotal),
+                "BASESKU" => PricingAuditSortAscending ? query.OrderBy(x => x.BaseSkuId) : query.OrderByDescending(x => x.BaseSkuId),
+                "FROZEN_BY" => PricingAuditSortAscending ? query.OrderBy(x => x.PricingFrozenBy) : query.OrderByDescending(x => x.PricingFrozenBy),
+                "FROZEN_AT" => PricingAuditSortAscending ? query.OrderBy(x => x.PricingFrozenAt) : query.OrderByDescending(x => x.PricingFrozenAt),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    private void SortSalesOrderLines(string column)
+    {
+        if (string.Equals(SalesOrderLineSort, column, StringComparison.OrdinalIgnoreCase))
+            SalesOrderLineSortAscending = !SalesOrderLineSortAscending;
+        else
+        {
+            SalesOrderLineSort = column;
+            SalesOrderLineSortAscending = true;
+        }
+    }
+
+    private void SortPricingAudit(string column)
+    {
+        if (string.Equals(PricingAuditSort, column, StringComparison.OrdinalIgnoreCase))
+            PricingAuditSortAscending = !PricingAuditSortAscending;
+        else
+        {
+            PricingAuditSort = column;
+            PricingAuditSortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string currentSort, bool ascending, string column)
+    {
+        if (!string.Equals(currentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return ascending ? "▲" : "▼";
+    }
+
+
+    private async Task LoadWorkflowSummaryAsync()
+    {
+        WorkflowSummary = await SalesOrderService.GetSalesOrderWorkflowSummaryAsync(SalesOrderId);
+    }
+    private Task OpenProductionOrderFromSalesOrderAsync()
+    {
+        if (WorkflowSummary is not null && WorkflowSummary.ProductionOrderId > 0)
+        {
+            Nav.NavigateTo($"/production-orders/{WorkflowSummary.ProductionOrderId}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task OpenShipmentFromSalesOrderAsync()
+    {
+        if (WorkflowSummary is not null && WorkflowSummary.ShipmentId > 0)
+        {
+            Nav.NavigateTo($"/shipments/{WorkflowSummary.ShipmentId}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task OpenProductionOrderFromHeaderAsync()
+    {
+        if (Header?.ProductionOrderId.HasValue == true && Header.ProductionOrderId.Value > 0)
+        {
+            Nav.NavigateTo($"/production-orders/{Header.ProductionOrderId.Value}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task ReleaseToProductionAsync()
+    {
+        Header =
+            await SalesOrderService
+                .GetSalesOrderHeaderAsync(SalesOrderId);
+
+        await LoadWorkflowSummaryAsync();
+
+        if (Header?.ProductionOrderId.HasValue == true && Header.ProductionOrderId.Value > 0)
+        {
+            Nav.NavigateTo($"/production-orders/{Header.ProductionOrderId.Value}");
+            return;
+        }
+
+        if (WorkflowSummary?.ProductionOrderId.HasValue == true && WorkflowSummary.ProductionOrderId.Value > 0)
+        {
+            Nav.NavigateTo($"/production-orders/{WorkflowSummary.ProductionOrderId.Value}");
+            return;
+        }
+
+        var productionOrderId = await ProductionOrderService
+            .CreateFromSalesOrderAsync(SalesOrderId);
+
+        Header =
+            await SalesOrderService
+                .GetSalesOrderHeaderAsync(SalesOrderId);
+
+        await LoadWorkflowSummaryAsync();
+
+        Nav.NavigateTo($"/production-orders/{productionOrderId}");
+    }
+}

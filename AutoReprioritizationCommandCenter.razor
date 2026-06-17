@@ -1,0 +1,488 @@
+@page "/production/auto-prioritization"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Auto Reprioritization</PageTitle>
+
+<style>
+    .auto-shell {
+        padding: 22px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .auto-header {
+        background: linear-gradient(135deg,#111827,#581c87);
+        color: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+
+    .summary-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+        gap:16px;
+        margin-bottom:22px;
+    }
+
+    .summary-card {
+        background:white;
+        border-radius:14px;
+        padding:18px;
+        box-shadow:0 2px 8px rgba(0,0,0,.08);
+        border-left:7px solid #6f42c1;
+    }
+
+    .summary-label {
+        color:#666;
+        font-size:13px;
+        margin-bottom:8px;
+    }
+
+    .summary-value {
+        font-size:34px;
+        font-weight:800;
+    }
+
+    .priority-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(500px,1fr));
+        gap:18px;
+    }
+
+    .priority-card {
+        background:white;
+        border-radius:16px;
+        padding:20px;
+        box-shadow:0 3px 10px rgba(0,0,0,.08);
+        border-top:8px solid #198754;
+        position:relative;
+        overflow:hidden;
+    }
+
+    .priority-medium {
+        border-top-color:#0d6efd;
+        background:#f4f8ff;
+    }
+
+    .priority-high {
+        border-top-color:#fd7e14;
+        background:#fff8f0;
+    }
+
+    .priority-run {
+        border-top-color:#dc3545;
+        background:#fff5f5;
+        animation:pulse 2s infinite;
+    }
+
+    @@keyframes pulse {
+        0% { transform:scale(1); }
+        50% { transform:scale(1.01); }
+        100% { transform:scale(1); }
+    }
+
+    .score-watermark {
+        position:absolute;
+        top:12px;
+        right:18px;
+        font-size:58px;
+        font-weight:900;
+        opacity:.10;
+    }
+
+    .po-title {
+        font-size:30px;
+        font-weight:800;
+    }
+
+    .po-sub {
+        color:#666;
+        margin-top:4px;
+    }
+
+    .metric-grid {
+        display:grid;
+        grid-template-columns:repeat(2,1fr);
+        gap:12px;
+        margin-top:18px;
+    }
+
+    .metric-box {
+        background:#eef2f7;
+        border-radius:12px;
+        padding:12px;
+    }
+
+    .metric-label {
+        font-size:12px;
+        color:#666;
+    }
+
+    .metric-value {
+        font-size:22px;
+        font-weight:800;
+        margin-top:4px;
+    }
+
+    .decision-banner {
+        margin-top:18px;
+        border-radius:12px;
+        padding:14px;
+        text-align:center;
+        font-size:18px;
+        font-weight:800;
+    }
+
+    .decision-normal {
+        background:#d1e7dd;
+        color:#0f5132;
+    }
+
+    .decision-medium {
+        background:#cfe2ff;
+        color:#084298;
+    }
+
+    .decision-high {
+        background:#fff3cd;
+        color:#664d03;
+    }
+
+    .decision-run {
+        background:#f8d7da;
+        color:#842029;
+    }
+
+    .score-bar-wrap {
+        margin-top:18px;
+        background:#dee2e6;
+        border-radius:999px;
+        overflow:hidden;
+        height:28px;
+    }
+
+    .score-bar {
+        height:28px;
+        color:white;
+        font-weight:800;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+    }
+
+    .score-normal { background:#198754; }
+    .score-medium { background:#0d6efd; }
+    .score-high { background:#fd7e14; }
+    .score-run { background:#dc3545; }
+</style>
+
+<div class="auto-shell">
+
+    <div class="auto-header">
+        <div style="font-size:14px; opacity:.85;">
+            APS Auto-Reprioritization Engine
+        </div>
+
+        <div style="font-size:40px; font-weight:800;">
+            🔁 Auto-Reprioritization Command Center
+        </div>
+
+        <div style="margin-top:8px;">
+            Dynamic production priority reshuffling based on promises, bottlenecks, predictive flow, and capacity pressure.
+        </div>
+
+        <div style="margin-top:12px; font-size:13px; opacity:.8;">
+            Last Refresh:
+            @LastRefresh.ToString("MM/dd/yyyy")
+            |
+            Auto Refresh:
+            Every @RefreshSeconds seconds
+        </div>
+    </div>
+
+    <div style="margin-bottom:18px;">
+        <button @onclick="LoadAsync">Refresh Now</button>
+    </div>
+
+    <div class="summary-grid">
+
+        <div class="summary-card">
+            <div class="summary-label">Active Jobs</div>
+            <div class="summary-value">@Rows.Count</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#dc3545;">
+            <div class="summary-label">Run Now</div>
+            <div class="summary-value">@Rows.Count(x => x.AutoDispatchDecision == "RUN_NOW")</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#fd7e14;">
+            <div class="summary-label">High Priority</div>
+            <div class="summary-value">@Rows.Count(x => x.AutoDispatchDecision == "HIGH_PRIORITY")</div>
+        </div>
+
+        <div class="summary-card" style="border-left-color:#0d6efd;">
+            <div class="summary-label">Medium Priority</div>
+            <div class="summary-value">@Rows.Count(x => x.AutoDispatchDecision == "MEDIUM_PRIORITY")</div>
+        </div>
+
+    </div>
+
+    <div class="priority-grid">
+
+        @foreach (var row in Rows
+            .OrderByDescending(x => x.AutoPriorityScore)
+            .ThenBy(x => x.SlackMinutes))
+        {
+            <div class="@GetCardClass(row)">
+
+                <div class="score-watermark">
+                    @row.AutoPriorityScore
+                </div>
+
+                <div class="po-title">
+                    @row.ProductionOrderNumber
+                </div>
+
+                <div class="po-sub">
+                    @row.CustomerName
+                </div>
+
+                <div style="margin-top:10px;">
+                    Department:
+                    <strong>@row.DepartmentName</strong>
+                    |
+                    Line:
+                    <strong>@row.LineNo</strong>
+                </div>
+
+                <div class="metric-grid">
+
+                    <div class="metric-box">
+                        <div class="metric-label">Auto Decision</div>
+                        <div class="metric-value">@row.AutoDispatchDecision</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Auto Score</div>
+                        <div class="metric-value">@row.AutoPriorityScore</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Original Dispatch</div>
+                        <div class="metric-value">@row.DispatchRecommendation</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Dispatch Score</div>
+                        <div class="metric-value">@row.DispatchPriorityScore</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Promise Status</div>
+                        <div class="metric-value">@row.PromiseStatus</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Slack Minutes</div>
+                        <div class="metric-value">@row.SlackMinutes</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Predicted Flow</div>
+                        <div class="metric-value">@row.PredictedFlowStatus</div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">Bottleneck Risk</div>
+                        <div class="metric-value">@row.BottleneckRisk</div>
+                    </div>
+
+                </div>
+
+                <div class="score-bar-wrap">
+                    <div class="score-bar @GetScoreBarClass(row)"
+                         style="width:@ClampScore(row.AutoPriorityScore)%">
+                        @row.AutoPriorityScore
+                    </div>
+                </div>
+
+                <div class="@GetBannerClass(row)">
+                    @if (row.AutoDispatchDecision == "RUN_NOW")
+                    {
+                        <span>🚨 RUN NOW</span>
+                    }
+                    else if (row.AutoDispatchDecision == "HIGH_PRIORITY")
+                    {
+                        <span>⚠ HIGH PRIORITY</span>
+                    }
+                    else if (row.AutoDispatchDecision == "MEDIUM_PRIORITY")
+                    {
+                        <span>🔵 MEDIUM PRIORITY</span>
+                    }
+                    else
+                    {
+                        <span>✅ NORMAL PRIORITY</span>
+                    }
+                </div>
+
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+    private List<AutoPriorityRow> Rows = new();
+
+    private DateTime LastRefresh = DateTime.Now;
+    private int RefreshSeconds = 15;
+
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn =
+            new SqlConnection(Config.GetConnectionString("ERP"));
+
+        var sql = @"
+SELECT *
+FROM dbo.vw_ProductionAutoReprioritization
+ORDER BY
+    AutoPriorityScore DESC,
+    SlackMinutes ASC
+";
+
+        var rows =
+            await conn.QueryAsync<AutoPriorityRow>(sql);
+
+        Rows = rows.ToList();
+
+        LastRefresh = DateTime.Now;
+    }
+
+    private string GetCardClass(AutoPriorityRow row)
+    {
+        if (row.AutoDispatchDecision == "RUN_NOW")
+            return "priority-card priority-run";
+
+        if (row.AutoDispatchDecision == "HIGH_PRIORITY")
+            return "priority-card priority-high";
+
+        if (row.AutoDispatchDecision == "MEDIUM_PRIORITY")
+            return "priority-card priority-medium";
+
+        return "priority-card";
+    }
+
+    private string GetScoreBarClass(AutoPriorityRow row)
+    {
+        if (row.AutoDispatchDecision == "RUN_NOW")
+            return "score-run";
+
+        if (row.AutoDispatchDecision == "HIGH_PRIORITY")
+            return "score-high";
+
+        if (row.AutoDispatchDecision == "MEDIUM_PRIORITY")
+            return "score-medium";
+
+        return "score-normal";
+    }
+
+    private string GetBannerClass(AutoPriorityRow row)
+    {
+        if (row.AutoDispatchDecision == "RUN_NOW")
+            return "decision-banner decision-run";
+
+        if (row.AutoDispatchDecision == "HIGH_PRIORITY")
+            return "decision-banner decision-high";
+
+        if (row.AutoDispatchDecision == "MEDIUM_PRIORITY")
+            return "decision-banner decision-medium";
+
+        return "decision-banner decision-normal";
+    }
+
+    private int ClampScore(int value)
+    {
+        if (value < 0)
+            return 0;
+
+        if (value > 100)
+            return 100;
+
+        return value;
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class AutoPriorityRow
+    {
+        public long RoutingId { get; set; }
+        public long ProductionOrderId { get; set; }
+        public string ProductionOrderNumber { get; set; } = "";
+        public string CustomerName { get; set; } = "";
+        public long ProductionOrderLineId { get; set; }
+        public int LineNo { get; set; }
+        public int SequenceNo { get; set; }
+
+        public string DepartmentCode { get; set; } = "";
+        public string DepartmentName { get; set; } = "";
+        public string Status { get; set; } = "";
+
+        public string PromiseStatus { get; set; } = "";
+        public int PromiseRiskScore { get; set; }
+        public int SlackMinutes { get; set; }
+
+        public string CapacityRiskLevel { get; set; } = "";
+        public decimal CapacityLoadPercent { get; set; }
+        public bool IsOverCapacity { get; set; }
+
+        public int DispatchPriorityScore { get; set; }
+        public string DispatchRecommendation { get; set; } = "";
+
+        public string PredictedFlowStatus { get; set; } = "";
+        public int PredictedRiskScore { get; set; }
+        public decimal ProjectedDaysOfWork { get; set; }
+
+        public string RecommendedAction { get; set; } = "";
+
+        public string BottleneckRisk { get; set; } = "";
+        public decimal BottleneckScore { get; set; }
+
+        public int AutoPriorityScore { get; set; }
+        public string AutoDispatchDecision { get; set; } = "";
+    }
+}

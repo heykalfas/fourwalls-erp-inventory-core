@@ -1,0 +1,587 @@
+<style>
+    /* SALES_ORDER_REVISIONS_STATIC_HEADER_FINAL */
+
+    .revision-toolbar-control,
+    .revision-toolbar-search {
+        border: 1px solid #b8c7d3 !important;
+        border-radius: 999px !important;
+        background-color: #ffffff !important;
+        color: #243447 !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        min-height: 32px !important;
+        padding: 6px 12px !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+
+    .revision-toolbar-search {
+        width: 100%;
+    }
+
+    table thead th {
+        background: #0b6631 !important;
+        color: #ffffff !important;
+        font-weight: 800 !important;
+        font-size: 13px !important;
+        padding: 8px 10px !important;
+        border: 0 !important;
+        border-right: 1px solid rgba(255,255,255,0.25) !important;
+        text-align: left !important;
+        white-space: nowrap !important;
+    }
+
+    table tbody td {
+        padding: 8px 10px !important;
+        border-bottom: 1px solid #d8e0e6 !important;
+    }
+</style>
+<style>
+    .sales-order-revisions table thead input:not([type="checkbox"]):not([type="radio"]),
+    .sales-order-revisions table thead select,
+    .sales-order-revisions table th input:not([type="checkbox"]):not([type="radio"]),
+    .sales-order-revisions table th select {
+        border-radius: 4px !important;
+        min-height: 24px !important;
+        padding: 3px 7px !important;
+        box-shadow: none !important;
+    }
+</style>
+@page "/sales-orders/revisions"
+@rendermode InteractiveServer
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Sales Order Revisions</PageTitle>
+
+<style>
+    .revision-list-shell {
+        padding: 20px;
+    }
+
+    .revision-list-header {
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 16px;
+        background: #f8fbff;
+    }
+
+    .revision-list-title {
+        margin: 0 0 12px 0;
+        font-size: 30px;
+        font-weight: 700;
+    }
+
+    .revision-filters {
+        display: grid;
+        grid-template-columns: 220px 1fr 180px;
+        gap: 10px;
+        align-items: end;
+    }
+
+    .revision-filter-field label {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 4px;
+    }
+
+    .revision-filter-field input,
+    .revision-filter-field select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 6px;
+    }
+
+    .revision-actions {
+        display: flex;
+        gap: 8px;
+    }
+
+    .revision-card {
+        border: 1px solid #cfd8dc;
+        border-radius: 8px;
+        padding: 16px;
+        background: #ffffff;
+        margin-bottom: 16px;
+    }
+
+    .revision-grid {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .revision-grid th {
+        background: #0b5d2a;
+        color: white;
+        text-align: left;
+        padding: 0;
+        border: 1px solid #0b5d2a;
+        white-space: nowrap;
+    }
+
+    .revision-grid th button {
+        width: 100%;
+        height: 100%;
+        padding: 8px;
+        border: 0;
+        background: transparent;
+        color: white;
+        font-weight: 700;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .revision-grid th button:hover {
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    .revision-grid td {
+        padding: 8px;
+        border: 1px solid #d7d7d7;
+        vertical-align: top;
+    }
+
+    .revision-grid tr:nth-child(even) td {
+        background: #f7f7f7;
+    }
+
+    .sort-indicator {
+        margin-left: 6px;
+        font-size: 11px;
+        opacity: 0.9;
+    }
+
+    .revision-status {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 12px;
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .revision-status.pending {
+        background: #fff3cd;
+        color: #664d03;
+        border-color: #ffecb5;
+    }
+
+    .revision-status.approved {
+        background: #d1e7dd;
+        color: #0f5132;
+        border-color: #badbcc;
+    }
+
+    .revision-status.rejected {
+        background: #f8d7da;
+        color: #842029;
+        border-color: #f5c2c7;
+    }
+
+    .revision-status.applied {
+        background: #cff4fc;
+        color: #055160;
+        border-color: #b6effb;
+    }
+
+    .revision-message {
+        padding: 10px;
+        border-radius: 6px;
+        margin-bottom: 12px;
+        font-weight: 700;
+    }
+
+    .revision-error {
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+    }
+
+    .revision-info {
+        background: #e7f1ff;
+        border: 1px solid #9ec5fe;
+        color: #084298;
+    }
+
+    .revision-muted {
+        color: #666;
+    }
+</style>
+
+<div class="revision-list-shell">
+    <div class="revision-list-header">
+        <h1 class="revision-list-title">Sales Order Revisions</h1>
+
+        <div class="revision-filters">
+            <div class="revision-filter-field">
+                <label>Status</label>
+                <select class="revision-toolbar-control revision-toolbar-control revision-toolbar-control erp-header-field" @bind="StatusFilter">
+                    <option value="">All</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="REJECTED">Rejected</option>
+                    <option value="APPLIED">Applied</option>
+                </select>
+            </div>
+
+            <div class="revision-filter-field">
+                <label>Search</label>
+                <input class="revision-toolbar-search revision-toolbar-search revision-toolbar-search erp-header-field" @bind="SearchText" @bind:event="oninput" placeholder="Sales order, quote, project, revision #" />
+            </div>
+
+            <div class="revision-actions">
+                <button type="button" @onclick="SearchAsync">Search</button>
+                <button type="button" @onclick="ClearAsync">Clear</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="revision-message revision-info">
+        Database: <strong>@ConnectedDatabase</strong>
+        |
+        SQL Total Revisions: <strong>@TotalRevisionCount</strong>
+        |
+        Showing: <strong>@SortedRevisions.Count()</strong>
+        |
+        Sorted By: <strong>@GetSortDisplayName(SortColumn) @(SortAscending ? "Ascending" : "Descending")</strong>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="revision-message revision-error">@ErrorMessage</div>
+    }
+
+    <div class="revision-card">
+        @if (Loading)
+        {
+            <p>Loading revisions...</p>
+        }
+        else if (!SortedRevisions.Any())
+        {
+            <p class="revision-muted">No revisions found for the current filters.</p>
+        }
+        else
+        {
+            <table class="revision-grid">
+                <thead>
+    <tr>
+        <th>Revision #</th>
+        <th>Revision ID</th>
+        <th>Status</th>
+        <th>Sales Order</th>
+        <th>Quote</th>
+        <th>Project</th>
+        <th>Created</th>
+        <th>Created By</th>
+        <th>Approved</th>
+        <th>Applied</th>
+        <th></th>
+    </tr>
+</thead>
+                <tbody>
+                    @foreach (var revision in SortedRevisions)
+                    {
+                        <tr>
+                            <td>@revision.RevisionNo</td>
+                            <td>@revision.SalesOrderRevisionId</td>
+                            <td>
+                                <span class="@GetStatusClass(revision.RevisionStatus)">
+                                    @revision.RevisionStatus
+                                </span>
+                            </td>
+                            <td>@revision.SalesOrderNumber</td>
+                            <td>@GetQuoteDisplay(revision)</td>
+                            <td>@revision.ProjectName</td>
+                            <td>@revision.CreatedAt.ToString("MM/dd/yyyy")</td>
+                            <td>@revision.CreatedBy</td>
+                            <td>@(revision.ApprovedAt.HasValue ? revision.ApprovedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                            <td>@(revision.AppliedAt.HasValue ? revision.AppliedAt.Value.ToString("MM/dd/yyyy") : "")</td>
+                            <td>
+                                <button type="button" @onclick="() => OpenRevision(revision.SalesOrderRevisionId)">Open</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@code {
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private string StatusFilter = "";
+    private string SearchText = "";
+    private string ConnectedDatabase = "";
+    private int TotalRevisionCount = 0;
+
+    private string SortColumn = "CreatedAt";
+    private bool SortAscending = false;
+
+    private List<SalesOrderRevisionListItem> Revisions = new();
+
+    private IEnumerable<SalesOrderRevisionListItem> SortedRevisions
+    {
+        get
+        {
+            IEnumerable<SalesOrderRevisionListItem> query = Revisions;
+
+            query = SortColumn switch
+            {
+                "RevisionNo" => SortAscending
+                    ? query.OrderBy(x => x.RevisionNo)
+                    : query.OrderByDescending(x => x.RevisionNo),
+
+                "SalesOrderRevisionId" => SortAscending
+                    ? query.OrderBy(x => x.SalesOrderRevisionId)
+                    : query.OrderByDescending(x => x.SalesOrderRevisionId),
+
+                "RevisionStatus" => SortAscending
+                    ? query.OrderBy(x => x.RevisionStatus)
+                    : query.OrderByDescending(x => x.RevisionStatus),
+
+                "SalesOrderNumber" => SortAscending
+                    ? query.OrderBy(x => x.SalesOrderNumber)
+                    : query.OrderByDescending(x => x.SalesOrderNumber),
+
+                "Quote" => SortAscending
+                    ? query.OrderBy(x => GetQuoteDisplay(x))
+                    : query.OrderByDescending(x => GetQuoteDisplay(x)),
+
+                "ProjectName" => SortAscending
+                    ? query.OrderBy(x => x.ProjectName)
+                    : query.OrderByDescending(x => x.ProjectName),
+
+                "CreatedAt" => SortAscending
+                    ? query.OrderBy(x => x.CreatedAt)
+                    : query.OrderByDescending(x => x.CreatedAt),
+
+                "CreatedBy" => SortAscending
+                    ? query.OrderBy(x => x.CreatedBy)
+                    : query.OrderByDescending(x => x.CreatedBy),
+
+                "ApprovedAt" => SortAscending
+                    ? query.OrderBy(x => x.ApprovedAt ?? DateTime.MinValue)
+                    : query.OrderByDescending(x => x.ApprovedAt ?? DateTime.MinValue),
+
+                "AppliedAt" => SortAscending
+                    ? query.OrderBy(x => x.AppliedAt ?? DateTime.MinValue)
+                    : query.OrderByDescending(x => x.AppliedAt ?? DateTime.MinValue),
+
+                _ => SortAscending
+                    ? query.OrderBy(x => x.CreatedAt)
+                    : query.OrderByDescending(x => x.CreatedAt)
+            };
+
+            return query.ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRevisionsAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        await LoadRevisionsAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        StatusFilter = "";
+        SearchText = "";
+        await LoadRevisionsAsync();
+    }
+
+    private void SortBy(string column)
+    {
+        if (SortColumn == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortAscending = column is not "CreatedAt" and not "SalesOrderRevisionId" and not "RevisionNo";
+        }
+    }
+
+    private string SortIndicator(string column)
+    {
+        if (SortColumn != column)
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    private static string GetSortDisplayName(string column)
+    {
+        return column switch
+        {
+            "RevisionNo" => "Revision #",
+            "SalesOrderRevisionId" => "Revision ID",
+            "RevisionStatus" => "Status",
+            "SalesOrderNumber" => "Sales Order",
+            "Quote" => "Quote",
+            "ProjectName" => "Project",
+            "CreatedAt" => "Created",
+            "CreatedBy" => "Created By",
+            "ApprovedAt" => "Approved",
+            "AppliedAt" => "Applied",
+            _ => column
+        };
+    }
+
+    private async Task LoadRevisionsAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+
+        try
+        {
+            using var conn = GetConnection();
+
+            ConnectedDatabase =
+                await conn.QueryFirstOrDefaultAsync<string>("SELECT DB_NAME();") ?? "";
+
+            TotalRevisionCount =
+                await conn.QueryFirstOrDefaultAsync<int>(
+                    "SELECT COUNT(*) FROM dbo.SalesOrderRevision;");
+
+            var sql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT TOP (500)",
+                "    r.SalesOrderRevisionId,",
+                "    r.SpreadsheetQuoteId,",
+                "    r.SalesOrderId,",
+                "    r.RevisionNo,",
+                "    r.RevisionStatus,",
+                "    r.RevisionReason,",
+                "    r.CreatedBy,",
+                "    r.CreatedAt,",
+                "    r.ApprovedBy,",
+                "    r.ApprovedAt,",
+                "    r.AppliedBy,",
+                "    r.AppliedAt,",
+                "    so.SalesOrderNumber,",
+                "    so.QuoteNumber,",
+                "    so.ProjectName",
+                "FROM dbo.SalesOrderRevision r",
+                "LEFT JOIN dbo.SalesOrder so",
+                "    ON so.SalesOrderId = r.SalesOrderId",
+                "WHERE",
+                "    (@StatusFilter IS NULL OR @StatusFilter = '' OR r.RevisionStatus = @StatusFilter)",
+                "    AND",
+                "    (",
+                "        @SearchText IS NULL",
+                "        OR @SearchText = ''",
+                "        OR ISNULL(so.SalesOrderNumber, '') LIKE '%' + @SearchText + '%'",
+                "        OR ISNULL(so.QuoteNumber, '') LIKE '%' + @SearchText + '%'",
+                "        OR ISNULL(so.ProjectName, '') LIKE '%' + @SearchText + '%'",
+                "        OR CONVERT(NVARCHAR(50), r.RevisionNo) LIKE '%' + @SearchText + '%'",
+                "        OR CONVERT(NVARCHAR(50), r.SalesOrderRevisionId) LIKE '%' + @SearchText + '%'",
+                "        OR CONVERT(NVARCHAR(50), r.SpreadsheetQuoteId) LIKE '%' + @SearchText + '%'",
+                "        OR CONVERT(NVARCHAR(50), r.SalesOrderId) LIKE '%' + @SearchText + '%'",
+                "    )",
+                "ORDER BY",
+                "    CASE WHEN r.RevisionStatus = 'PENDING' THEN 0 ELSE 1 END,",
+                "    r.CreatedAt DESC,",
+                "    r.SalesOrderRevisionId DESC"
+            });
+
+            Revisions =
+                (await conn.QueryAsync<SalesOrderRevisionListItem>(
+                    sql,
+                    new
+                    {
+                        StatusFilter,
+                        SearchText
+                    }))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Revisions = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private void OpenRevision(long salesOrderRevisionId)
+    {
+        Nav.NavigateTo($"/sales-orders/revisions/{salesOrderRevisionId}");
+    }
+
+    private static string GetQuoteDisplay(SalesOrderRevisionListItem revision)
+    {
+        if (!string.IsNullOrWhiteSpace(revision.QuoteNumber))
+            return revision.QuoteNumber;
+
+        if (revision.SpreadsheetQuoteId> 0)
+            return $"SQ-{revision.SpreadsheetQuoteId:000000}";
+
+        return "";
+    }
+
+    private static string GetStatusClass(string? status)
+    {
+        return status?.ToUpperInvariant() switch
+        {
+            "PENDING" => "revision-status pending",
+            "APPROVED" => "revision-status approved",
+            "REJECTED" => "revision-status rejected",
+            "APPLIED" => "revision-status applied",
+            _ => "revision-status"
+        };
+    }
+
+    private sealed class SalesOrderRevisionListItem
+    {
+        public long SalesOrderRevisionId { get; set; }
+        public long SpreadsheetQuoteId { get; set; }
+        public long SalesOrderId { get; set; }
+        public int RevisionNo { get; set; }
+        public string? RevisionStatus { get; set; }
+        public string? RevisionReason { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? ApprovedBy { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+        public string? AppliedBy { get; set; }
+        public DateTime? AppliedAt { get; set; }
+        public string? SalesOrderNumber { get; set; }
+        public string? QuoteNumber { get; set; }
+        public string? ProjectName { get; set; }
+    }
+}

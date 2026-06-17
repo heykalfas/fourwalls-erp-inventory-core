@@ -1,0 +1,681 @@
+<style>
+    /* PRODUCTION_DEPARTMENT_QUEUE_CONTROL_POLISH_FINAL */
+    table tbody td input:not([type="checkbox"]):not([type="radio"]),
+    table tbody td select {
+        border: 1px solid #b8c7d3 !important;
+        border-radius: 999px !important;
+        background-color: #ffffff !important;
+        min-height: 28px !important;
+        padding: 5px 11px !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        box-shadow: none !important;
+    }
+
+    table tbody td input:not([type="checkbox"]):not([type="radio"]):focus,
+    table tbody td select:focus {
+        border-color: #6e9dbb !important;
+        box-shadow: 0 0 0 3px rgba(110, 157, 187, 0.16) !important;
+        outline: none !important;
+    }
+</style>
+@page "/production/departments/{DepartmentCode}"
+@rendermode InteractiveServer
+
+@inject IProductionOrderService ProductionOrderService
+@inject NavigationManager Nav
+
+<PageTitle>Department Queue</PageTitle>
+
+<style>
+    .dept-header {
+        color: white;
+        padding: 18px 22px;
+        border-radius: 12px;
+        margin-bottom: 18px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.15);
+    }
+
+    .dept-print { background: linear-gradient(135deg,#0d6efd,#084298); }
+    .dept-lamination { background: linear-gradient(135deg,#6f42c1,#4b2e83); }
+    .dept-finishing { background: linear-gradient(135deg,#fd7e14,#b45309); }
+    .dept-qc { background: linear-gradient(135deg,#198754,#0f5132); }
+    .dept-packing { background: linear-gradient(135deg,#8b5e34,#5c3d1e); }
+    .dept-shipping { background: linear-gradient(135deg,#20c997,#0f766e); }
+
+    .kpi-card {
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        padding: 12px 16px;
+        min-width: 150px;
+        background: white;
+        box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+
+    .kpi-label {
+        font-size: 12px;
+        color: #666;
+        margin-bottom: 6px;
+    }
+
+    .kpi-value {
+        font-size: 26px;
+        font-weight: 700;
+    }
+
+    .queue-table th {
+        background: #f5f5f5;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+
+    .queue-table tr:hover {
+        background: #f8fbff;
+    }
+
+    .status-pill {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .toolbar-btn {
+        border: none;
+        padding: 10px 16px;
+        border-radius: 8px;
+        color: white;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .toolbar-btn:hover {
+        opacity: .92;
+    }
+</style>
+
+<div class="dept-header @DepartmentHeaderClass">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+            <div style="font-size:14px; opacity:.9;">Department Queue</div>
+
+            <div style="font-size:34px; font-weight:700;">
+                @DepartmentIcon @DepartmentTitle
+            </div>
+
+            <div style="font-size:14px; opacity:.9; margin-top:4px;">
+                Live shop floor routing + MES workflow tracking
+            </div>
+        </div>
+
+        <div style="font-size:14px; text-align:right;">
+            <div>
+                Active Jobs:
+                <strong>@FilteredRows.Count</strong>
+            </div>
+
+            <div>
+                Last Refresh:
+                <strong>@DateTime.Now.ToString("MM/dd/yyyy")</strong>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(ErrorMessage))
+{
+    <div style="background:#f8d7da; color:#842029; border:1px solid #f5c2c7; padding:12px; margin-bottom:14px; border-radius:8px;">
+        <strong>Workflow Validation</strong>
+        <br />
+        @ErrorMessage
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div style="background:#d1e7dd; color:#0f5132; border:1px solid #badbcc; padding:12px; margin-bottom:14px; border-radius:8px;">
+        @Message
+    </div>
+}
+
+<div style="display:flex; gap:10px; margin-bottom:18px; flex-wrap:wrap;">
+    <button class="toolbar-btn dept-print" @onclick='() => SetDepartment("PRINT")'>🖨 PRINT</button>
+    <button class="toolbar-btn dept-lamination" @onclick='() => SetDepartment("LAMINATION")'>🎞 LAMINATION</button>
+    <button class="toolbar-btn dept-finishing" @onclick='() => SetDepartment("FINISHING")'>✂ FINISHING</button>
+    <button class="toolbar-btn dept-qc" @onclick='() => SetDepartment("QC")'>✅ QC</button>
+    <button class="toolbar-btn dept-packing" @onclick='() => SetDepartment("PACKING")'>📦 PACKING</button>
+    <button class="toolbar-btn dept-shipping" @onclick='() => SetDepartment("SHIPPING")'>🚚 SHIPPING</button>
+</div>
+
+<div style="display:flex; gap:12px; margin-bottom:18px; flex-wrap:wrap;">
+    <input class="erp-header-field"
+        @bind="SearchText"
+        @bind:event="oninput"
+        placeholder="Search PO / quote / SO / customer / project / product..."
+        style="width:340px; padding:8px;" />
+
+    <select class="erp-header-field" @bind="SelectedStatus" style="padding:8px;">
+        <option value="">ALL STATUS</option>
+        <option value="QUEUED">QUEUED</option>
+        <option value="IN_PROGRESS">IN_PROGRESS</option>
+        <option value="ON_HOLD">ON_HOLD</option>
+        <option value="COMPLETE">COMPLETE</option>
+        <option value="CANCELLED">CANCELLED</option>
+    </select>
+
+    <button @onclick="LoadAsync">Refresh</button>
+</div>
+
+<div style="display:flex; gap:16px; margin-bottom:20px; flex-wrap:wrap;">
+    <div class="kpi-card">
+        <div class="kpi-label">Total Jobs</div>
+        <div class="kpi-value">@FilteredRows.Count</div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-label">Queued</div>
+        <div class="kpi-value">@FilteredRows.Count(x => x.Status == "QUEUED")</div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-label">In Progress</div>
+        <div class="kpi-value">@FilteredRows.Count(x => x.Status == "IN_PROGRESS")</div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-label">Completed</div>
+        <div class="kpi-value">@FilteredRows.Count(x => x.Status == "COMPLETE")</div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-label">@DepartmentSpecificLabel</div>
+        <div class="kpi-value">@DepartmentSpecificMetric</div>
+    </div>
+</div>
+
+<div style="overflow:auto; max-height:70vh; border:1px solid #ddd; border-radius:10px;">
+    <table class="table queue-table">
+        <thead>
+            <tr>
+                <th style="cursor:pointer;" @onclick='() => SortBy("PO")'>PO @SortIndicator("PO")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("QUOTE")'>Quote / Estimate # @SortIndicator("QUOTE")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("SO")'>SO @SortIndicator("SO")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("CUSTOMER")'>Customer @SortIndicator("CUSTOMER")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("PROJECT")'>Project @SortIndicator("PROJECT")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("LINE")'>Line @SortIndicator("LINE")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("PRODUCT")'>Product @SortIndicator("PRODUCT")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("DIMENSIONS")'>Dimensions @SortIndicator("DIMENSIONS")</th>
+                <th style="cursor:pointer; text-align:right;" @onclick='() => SortBy("QTY")'>Qty @SortIndicator("QTY")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("STATUS")'>Status @SortIndicator("STATUS")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("ASSIGNED")'>Assigned @SortIndicator("ASSIGNED")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("STARTED")'>Started @SortIndicator("STARTED")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("COMPLETED")'>Completed @SortIndicator("COMPLETED")</th>
+                <th style="cursor:pointer;" @onclick='() => SortBy("NOTES")'>Notes @SortIndicator("NOTES")</th>
+                <th></th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var row in FilteredRows)
+            {
+                <tr style="@GetRowStyle(row.Status)">
+                    <td>@DisplayTrace(row.ProductionOrderNumber)</td>
+                    <td>@DisplayTrace(row.QuoteNumber)</td>
+                    <td>@DisplayTrace(row.SalesOrderNumber)</td>
+                    <td>@DisplayTrace(row.CustomerName)</td>
+                    <td>@DisplayTrace(row.ProjectName)</td>
+                    <td>@row.LineNo</td>
+
+                    <td>
+                        <strong>@row.ProductName</strong>
+                        <br />
+                        <span style="color:#666;">@row.Brand | @row.ProductType</span>
+                    </td>
+
+                    <td>
+                        @FormatDecimal2(row.WidthIn) x @FormatDecimal2(row.HeightIn)
+                    </td>
+
+                    <td style="text-align:right;">
+                        @FormatDecimal1(row.QtyToProduce)
+                    </td>
+
+                    <td>
+                        <span class="status-pill" style="@GetStatusBadge(row.Status)">
+                            @row.Status
+                        </span>
+                    </td>
+
+                    <td>
+                        <input @bind="row.AssignedTo" style="width:110px;" />
+                    </td>
+
+                    <td>
+                        @(row.StartedAt?.ToString("MM/dd/yyyy") ?? "")
+                    </td>
+
+                    <td>
+                        @(row.CompletedAt?.ToString("MM/dd/yyyy") ?? "")
+                    </td>
+
+                    <td>
+                        <input @bind="row.Notes" style="width:180px;" />
+                    </td>
+
+                    <td style="white-space:nowrap;">
+                        <button @onclick="() => OpenProductionOrder(row.ProductionOrderId)">Open</button>
+                        <button @onclick="() => SaveAsync(row)">Save</button>
+                        <button @onclick="() => StartAsync(row)">Start</button>
+                        <button @onclick="() => CompleteAsync(row)">Complete</button>
+
+                        @if (row.Status == "IN_PROGRESS")
+                        {
+                            <button @onclick="() => ResetAsync(row)">Reset</button>
+                        }
+
+                        @if (row.Status == "COMPLETE")
+                        {
+                            <button @onclick="() => ReopenAsync(row)">Reopen</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private static string DisplayTrace(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value;
+    }
+
+    [Parameter] public string DepartmentCode { get; set; } = "PRINT";
+
+    private List<ProductionDepartmentQueueItemDto> Rows = new();
+    private List<ProductionDepartmentQueueItemDto> FilteredRows = new();
+
+    private string SearchText = "";
+    private string SelectedStatus = "";
+    private string CurrentSort = "PO";
+    private bool SortAscending = true;
+    private string Message = "";
+    private string ErrorMessage = "";
+
+    private string DepartmentTitle =>
+        DepartmentCode switch
+        {
+            "PRINT" => "Print",
+            "LAMINATION" => "Lamination",
+            "FINISHING" => "Finishing",
+            "QC" => "Quality Control",
+            "PACKING" => "Packing",
+            "SHIPPING" => "Shipping",
+            _ => DepartmentCode
+        };
+
+    private string DepartmentIcon =>
+        DepartmentCode switch
+        {
+            "PRINT" => "🖨",
+            "LAMINATION" => "🎞",
+            "FINISHING" => "✂",
+            "QC" => "✅",
+            "PACKING" => "📦",
+            "SHIPPING" => "🚚",
+            _ => "🏭"
+        };
+
+    private string DepartmentHeaderClass =>
+        DepartmentCode switch
+        {
+            "PRINT" => "dept-print",
+            "LAMINATION" => "dept-lamination",
+            "FINISHING" => "dept-finishing",
+            "QC" => "dept-qc",
+            "PACKING" => "dept-packing",
+            "SHIPPING" => "dept-shipping",
+            _ => "dept-print"
+        };
+
+    private string DepartmentSpecificLabel =>
+        DepartmentCode switch
+        {
+            "PRINT" => "Total SqFt",
+            "LAMINATION" => "Roll Queue",
+            "FINISHING" => "Trim Queue",
+            "QC" => "Inspections",
+            "PACKING" => "Pack Queue",
+            "SHIPPING" => "Ready Ship",
+            _ => "Metric"
+        };
+
+    private string DepartmentSpecificMetric =>
+        DepartmentCode switch
+        {
+            "PRINT" =>
+                FilteredRows
+                    .Sum(x =>
+                        ((x.WidthIn ?? 0m)
+                        * (x.HeightIn ?? 0m)
+                        * (x.QtyToProduce ?? 0m)) / 144m)
+                    .ToString("N0"),
+
+            "LAMINATION" =>
+                FilteredRows.Count(x => x.Status != "COMPLETE").ToString(),
+
+            "FINISHING" =>
+                FilteredRows.Count(x => x.Status == "IN_PROGRESS").ToString(),
+
+            "QC" =>
+                FilteredRows.Count(x => x.Status != "COMPLETE").ToString(),
+
+            "PACKING" =>
+                FilteredRows.Count(x => x.Status == "QUEUED").ToString(),
+
+            "SHIPPING" =>
+                FilteredRows.Count(x => x.Status == "COMPLETE").ToString(),
+
+            _ => "0"
+        };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        ErrorMessage = "";
+
+        Rows =
+            await ProductionOrderService
+                .GetProductionDepartmentQueueAsync(
+                    DepartmentCode,
+                    string.IsNullOrWhiteSpace(SelectedStatus) ? null : SelectedStatus);
+
+        ApplyFilters();
+    }
+
+    private void SetDepartment(string departmentCode)
+    {
+        Nav.NavigateTo($"/production/departments/{departmentCode}");
+    }
+
+    private void ApplyFilters()
+    {
+        IEnumerable<ProductionDepartmentQueueItemDto> query = Rows;
+
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            var s = SearchText.Trim().ToLower();
+
+            query =
+                query.Where(x =>
+                    (x.ProductionOrderNumber ?? "").ToLower().Contains(s)
+                    || (x.QuoteNumber ?? "").ToLower().Contains(s)
+                    || (x.SalesOrderNumber ?? "").ToLower().Contains(s)
+                    || (x.CustomerName ?? "").ToLower().Contains(s)
+                    || (x.ProjectName ?? "").ToLower().Contains(s)
+                    || (x.ProductName ?? "").ToLower().Contains(s)
+                    || (x.Brand ?? "").ToLower().Contains(s)
+                    || (x.ProductType ?? "").ToLower().Contains(s));
+        }
+
+        query =
+            CurrentSort switch
+            {
+                "PO" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.ProductionOrderNumber)
+                        : query.OrderByDescending(x => x.ProductionOrderNumber),
+
+                "SO" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.SalesOrderNumber)
+                        : query.OrderByDescending(x => x.SalesOrderNumber),
+
+                "QUOTE" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.QuoteNumber)
+                        : query.OrderByDescending(x => x.QuoteNumber),
+
+                "CUSTOMER" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.CustomerName)
+                        : query.OrderByDescending(x => x.CustomerName),
+
+                "PROJECT" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.ProjectName)
+                        : query.OrderByDescending(x => x.ProjectName),
+
+                "LINE" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.LineNo)
+                        : query.OrderByDescending(x => x.LineNo),
+
+                "PRODUCT" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.ProductName)
+                        : query.OrderByDescending(x => x.ProductName),
+
+                "DIMENSIONS" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.WidthIn).ThenBy(x => x.HeightIn)
+                        : query.OrderByDescending(x => x.WidthIn).ThenByDescending(x => x.HeightIn),
+
+                "QTY" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.QtyToProduce)
+                        : query.OrderByDescending(x => x.QtyToProduce),
+
+                "STATUS" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.Status)
+                        : query.OrderByDescending(x => x.Status),
+
+                "ASSIGNED" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.AssignedTo)
+                        : query.OrderByDescending(x => x.AssignedTo),
+
+                "STARTED" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.StartedAt)
+                        : query.OrderByDescending(x => x.StartedAt),
+
+                "COMPLETED" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.CompletedAt)
+                        : query.OrderByDescending(x => x.CompletedAt),
+
+                "NOTES" =>
+                    SortAscending
+                        ? query.OrderBy(x => x.Notes)
+                        : query.OrderByDescending(x => x.Notes),
+
+                _ => query
+            };
+
+        FilteredRows = query.ToList();
+    }
+
+
+    private string SortIndicator(string column)
+    {
+        if (!string.Equals(CurrentSort, column, StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        return SortAscending ? "▲" : "▼";
+    }
+
+    private void SortBy(string column)
+    {
+        if (CurrentSort == column)
+        {
+            SortAscending = !SortAscending;
+        }
+        else
+        {
+            CurrentSort = column;
+            SortAscending = true;
+        }
+
+        ApplyFilters();
+    }
+
+    private void OpenProductionOrder(long productionOrderId)
+    {
+        Nav.NavigateTo($"/production-orders/{productionOrderId}");
+    }
+
+    private async Task SaveAsync(ProductionDepartmentQueueItemDto row)
+    {
+        ErrorMessage = "";
+        Message = "";
+
+        try
+        {
+            var step = new ProductionRoutingStepDto
+            {
+                RoutingId = row.RoutingId,
+                Status = row.Status,
+                AssignedTo = row.AssignedTo,
+                Notes = row.Notes
+            };
+
+            await ProductionOrderService.UpdateProductionRoutingStepAsync(step, "blazor-ui");
+
+            await LoadAsync();
+
+            Message = $"{row.DepartmentName} step saved.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task StartAsync(ProductionDepartmentQueueItemDto row)
+    {
+        ErrorMessage = "";
+        Message = "";
+
+        try
+        {
+            await ProductionOrderService.StartProductionRoutingStepAsync(
+                row.RoutingId,
+                "blazor-ui");
+
+            await LoadAsync();
+
+            Message = $"{row.DepartmentName} step started.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task CompleteAsync(ProductionDepartmentQueueItemDto row)
+    {
+        ErrorMessage = "";
+        Message = "";
+
+        try
+        {
+            await ProductionOrderService.CompleteProductionRoutingStepAsync(
+                row.RoutingId,
+                "blazor-ui",
+                row.Notes);
+
+            await LoadAsync();
+
+            Message = $"{row.DepartmentName} step completed.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task ResetAsync(ProductionDepartmentQueueItemDto row)
+    {
+        ErrorMessage = "";
+        Message = "";
+
+        try
+        {
+            await ProductionOrderService.ResetProductionRoutingStepAsync(
+                row.RoutingId,
+                "blazor-ui");
+
+            await LoadAsync();
+
+            Message = $"{row.DepartmentName} step reset to QUEUED.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task ReopenAsync(ProductionDepartmentQueueItemDto row)
+    {
+        ErrorMessage = "";
+        Message = "";
+
+        try
+        {
+            await ProductionOrderService.ReopenProductionRoutingStepAsync(
+                row.RoutingId,
+                "blazor-ui");
+
+            await LoadAsync();
+
+            Message = $"{row.DepartmentName} step reopened.";
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private string GetStatusBadge(string? status)
+    {
+        return status switch
+        {
+            "QUEUED" => "background:#6c757d; color:white;",
+            "IN_PROGRESS" => "background:#ffc107; color:black;",
+            "COMPLETE" => "background:#198754; color:white;",
+            "ON_HOLD" => "background:#dc3545; color:white;",
+            "CANCELLED" => "background:#495057; color:white;",
+            _ => "background:#e2e3e5; color:black;"
+        };
+    }
+
+    private string GetRowStyle(string? status)
+    {
+        return status switch
+        {
+            "COMPLETE" => "background:#f6fff8;",
+            "IN_PROGRESS" => "background:#fffbea;",
+            "ON_HOLD" => "background:#fff5f5;",
+            "CANCELLED" => "background:#f1f3f5; color:#777;",
+            _ => ""
+        };
+    }
+
+    private string FormatDecimal2(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N2") : "0.00";
+    }
+
+    private string FormatDecimal1(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N1") : "0.0";
+    }
+}

@@ -1,0 +1,350 @@
+﻿@using Dapper
+@using Microsoft.Data.SqlClient
+
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<style>
+    .shipment-readiness-compact {
+        margin-top: 10px;
+        margin-bottom: 12px;
+        border: 1px solid #cfd8dc;
+        border-radius: 10px;
+        background: #ffffff;
+        padding: 10px 12px;
+    }
+
+    .shipment-readiness-kpi-layout {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .shipment-readiness-status {
+        min-width: 130px;
+    }
+
+    .shipment-readiness-title {
+        font-size: 11px;
+        color: #5b6670;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: .02em;
+        margin-bottom: 4px;
+    }
+
+    .shipment-readiness-pill {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-size: 12px;
+        font-weight: 900;
+        white-space: nowrap;
+    }
+
+    .shipment-readiness-pill.ready {
+        background: #d1e7dd;
+        color: #0f5132;
+        border: 1px solid #badbcc;
+    }
+
+    .shipment-readiness-pill.short {
+        background: #f8d7da;
+        color: #842029;
+        border: 1px solid #f5c2c7;
+    }
+
+    .shipment-readiness-pill.loading {
+        background: #e2e3e5;
+        color: #41464b;
+        border: 1px solid #d3d6d8;
+    }
+
+    .shipment-readiness-kpis {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        flex: 1 1 auto;
+    }
+
+    .shipment-readiness-kpi {
+        min-width: 90px;
+        border: 1px solid #e2e8ee;
+        border-radius: 9px;
+        background: #f8fafc;
+        padding: 7px 10px;
+    }
+
+    .shipment-readiness-kpi-label {
+        font-size: 10px;
+        color: #5b6670;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: .02em;
+        margin-bottom: 2px;
+    }
+
+    .shipment-readiness-kpi-value {
+        font-size: 16px;
+        color: #14212b;
+        font-weight: 900;
+        line-height: 1.15;
+    }
+
+    .shipment-readiness-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .shipment-readiness-compact-error {
+        padding: 8px 10px;
+        border-radius: 6px;
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        color: #842029;
+        font-weight: 700;
+    }
+</style>
+
+<div class="shipment-readiness-compact">
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <div class="shipment-readiness-compact-error">@ErrorMessage</div>
+    }
+    else
+    {
+        <div class="shipment-readiness-kpi-layout">
+            <div class="shipment-readiness-status">
+                <div class="shipment-readiness-title">Inventory</div>
+                <span class="@GetPillClass()">@GetStatusText()</span>
+            </div>
+
+            <div class="shipment-readiness-kpis">
+                <div class="shipment-readiness-kpi">
+                    <div class="shipment-readiness-kpi-label">Lines</div>
+                    <div class="shipment-readiness-kpi-value">@GetLineCount()</div>
+                </div>
+
+                <div class="shipment-readiness-kpi">
+                    <div class="shipment-readiness-kpi-label">Ready</div>
+                    <div class="shipment-readiness-kpi-value">@GetReadyCount()</div>
+                </div>
+
+                <div class="shipment-readiness-kpi">
+                    <div class="shipment-readiness-kpi-label">Blocked</div>
+                    <div class="shipment-readiness-kpi-value">@GetBlockedCount()</div>
+                </div>
+
+                <div class="shipment-readiness-kpi">
+                    <div class="shipment-readiness-kpi-label">Needed</div>
+                    <div class="shipment-readiness-kpi-value">@FormatQty(TotalNeeded())</div>
+                </div>
+
+                <div class="shipment-readiness-kpi">
+                    <div class="shipment-readiness-kpi-label">Available</div>
+                    <div class="shipment-readiness-kpi-value">@FormatQty(TotalAvailable())</div>
+                </div>
+            </div>
+
+            <div class="shipment-readiness-actions">
+                <button type="button" @onclick="OpenDetails">Details</button>
+            </div>
+        </div>
+    }
+</div>
+@code {
+    [Parameter]
+    public long ShipmentId { get; set; }
+
+    private bool Loading = true;
+    private string ErrorMessage = "";
+    private List<ShipmentInventoryReadinessRow> Rows = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        ErrorMessage = "";
+        Rows = new();
+
+        try
+        {
+            if (ShipmentId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            Rows =
+                (await conn.QueryAsync<ShipmentInventoryReadinessRow>(
+                    "dbo.usp_ShipmentInventoryPostingReadiness_Get",
+                    new { ShipmentId },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            Rows = new();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Config.GetConnectionString("ERP");
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private bool IsReady()
+    {
+        return !Loading && Rows.Count > 0 && Rows.All(x => x.IsReady);
+    }
+
+    private int ShortCount()
+    {
+        return Rows.Count(x => !x.IsReady);
+    }
+
+    private decimal TotalNeeded()
+    {
+        return Rows.Sum(x => x.NeededQty);
+    }
+
+    private decimal TotalAvailable()
+    {
+        return Rows.Sum(x => x.AvailableQty);
+    }
+
+    private string GetStatusText()
+    {
+        if (Loading)
+            return "Checking";
+
+        if (Rows.Count == 0)
+            return "No Lines";
+
+        return IsReady() ? "Ready" : "Review";
+    }
+
+    private string GetSummaryText()
+    {
+        if (IsReady())
+        {
+            return "Inventory is ready for shipment posting.";
+        }
+
+        return $"{ShortCount()} line(s) are short or missing inventory.";
+    }
+
+    private string GetLineSummaryText()
+    {
+        if (Rows.Count == 1)
+        {
+            var row = Rows[0];
+
+            return $"{row.ProductName}: need {FormatQty(row.NeededQty)}, available {FormatQty(row.AvailableQty)} total across active locations.";
+        }
+
+        return $"{Rows.Count} line(s), total needed {FormatQty(TotalNeeded())}, total available {FormatQty(TotalAvailable())} across active locations.";
+    }
+
+    private string GetMessageClass()
+    {
+        return IsReady()
+            ? "shipment-readiness-compact-message ready"
+            : "shipment-readiness-compact-message short";
+    }
+
+    private string GetPillClass()
+    {
+        if (Loading)
+            return "shipment-readiness-pill loading";
+
+        return IsReady()
+            ? "shipment-readiness-pill ready"
+            : "shipment-readiness-pill short";
+    }
+
+    private int GetLineCount()
+    {
+        return Loading ? 0 : Rows.Count;
+    }
+
+    private int GetReadyCount()
+    {
+        return Loading ? 0 : Rows.Count(x => x.IsReady);
+    }
+
+    private int GetBlockedCount()
+    {
+        return Loading ? 0 : Rows.Count(x => !x.IsReady);
+    }
+    private void OpenDetails()
+    {
+        Nav.NavigateTo($"/shipments/{ShipmentId}/inventory-readiness");
+    }
+
+    private static string FormatQty(decimal value)
+    {
+        return value.ToString("N2");
+    }
+
+    private sealed class ShipmentInventoryReadinessRow
+    {
+        public long ShipmentLineId { get; set; }
+        public long ShipmentId { get; set; }
+        public long DisplayLineNo { get; set; }
+        public string? ProductName { get; set; }
+        public string? ProductType { get; set; }
+        public string? Product { get; set; }
+        public long? InventoryItemId { get; set; }
+        public string? ItemCode { get; set; }
+        public string? ItemName { get; set; }
+        public long? InventoryLocationId { get; set; }
+        public string? LocationCode { get; set; }
+        public string? LocationName { get; set; }
+        public decimal NeededQty { get; set; }
+        public decimal OnHandQty { get; set; }
+        public decimal AllocatedQty { get; set; }
+        public decimal AvailableQty { get; set; }
+        public bool IsMatched { get; set; }
+        public bool IsReady { get; set; }
+        public string? ReadinessMessage { get; set; }
+    }
+}
+

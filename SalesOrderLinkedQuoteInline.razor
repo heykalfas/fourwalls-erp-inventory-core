@@ -1,0 +1,156 @@
+@using Dapper
+@using Microsoft.Data.SqlClient
+@using Microsoft.JSInterop
+
+@inject IConfiguration Config
+@inject IJSRuntime JS
+
+<span id="@ComponentId">
+    @if (Loading)
+    {
+        <span>Loading...</span>
+    }
+    else if (LinkedQuote is not null && LinkedQuote.SpreadsheetQuoteId > 0)
+    {
+        <a href="/quotes/spreadsheet-workspace/@LinkedQuote.SpreadsheetQuoteId">
+            @LinkedQuote.DisplayQuoteNumber
+        </a>
+    }
+    else
+    {
+        <span>None</span>
+    }
+</span>
+
+@code {
+    [Parameter]
+    public long SalesOrderId { get; set; }
+
+    private bool Loading = true;
+    private LinkedQuoteInfo? LinkedQuote;
+
+    private string ComponentId => $"linked_quote_inline_{SalesOrderId}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadLinkedQuoteAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await RemoveTrailingNoneTextAsync();
+    }
+
+    private async Task RemoveTrailingNoneTextAsync()
+    {
+        try
+        {
+            var script = $@"
+                (function() {{
+                    var el = document.getElementById('{ComponentId}');
+                    if (!el) return;
+
+                    var next = el.nextSibling;
+                    var safety = 0;
+
+                    while (next && safety < 5) {{
+                        safety++;
+
+                        if (next.nodeType === Node.TEXT_NODE) {{
+                            if ((next.textContent || '').trim() === 'None') {{
+                                var removeMe = next;
+                                next = next.nextSibling;
+                                removeMe.parentNode.removeChild(removeMe);
+                                continue;
+                            }}
+                        }}
+
+                        if (next.nodeType === Node.ELEMENT_NODE) {{
+                            var text = (next.textContent || '').trim();
+                            if (text === 'None') {{
+                                var removeElement = next;
+                                next = next.nextSibling;
+                                removeElement.parentNode.removeChild(removeElement);
+                                continue;
+                            }}
+                        }}
+
+                        break;
+                    }}
+                }})();
+            ";
+
+            await JS.InvokeVoidAsync("eval", script);
+        }
+        catch
+        {
+            // Display should not fail if JS interop is unavailable during prerender.
+        }
+    }
+
+    private async Task LoadLinkedQuoteAsync()
+    {
+        Loading = true;
+        LinkedQuote = null;
+
+        try
+        {
+            if (SalesOrderId <= 0)
+                return;
+
+            using var conn = GetConnection();
+
+            var sql = string.Join(Environment.NewLine, new[]
+            {
+                "SELECT TOP (1)",
+                "    SpreadsheetQuoteId = so.SpreadsheetQuoteId,",
+                "    DisplayQuoteNumber =",
+                "        COALESCE",
+                "        (",
+                "            NULLIF(sqh.EstimateNumber, ''),",
+                "            NULLIF(so.QuoteNumber, ''),",
+                "            NULLIF(sqh.QuoteNumber, '')",
+                "        )",
+                "FROM dbo.SalesOrder so",
+                "LEFT JOIN dbo.SpreadsheetQuoteHeader sqh",
+                "    ON sqh.SpreadsheetQuoteId = so.SpreadsheetQuoteId",
+                "WHERE so.SalesOrderId = @SalesOrderId"
+            });
+
+            LinkedQuote =
+                await conn.QueryFirstOrDefaultAsync<LinkedQuoteInfo>(
+                    sql,
+                    new { SalesOrderId });
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private SqlConnection GetConnection()
+    {
+        var connectionString = Config.GetConnectionString("DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString =
+                Config
+                    .GetSection("ConnectionStrings")
+                    .GetChildren()
+                    .Select(x => x.Value)
+                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("No connection string was found under ConnectionStrings.");
+
+        return new SqlConnection(connectionString);
+    }
+
+    private sealed class LinkedQuoteInfo
+    {
+        public long? SpreadsheetQuoteId { get; set; }
+        public string? DisplayQuoteNumber { get; set; }
+    }
+}

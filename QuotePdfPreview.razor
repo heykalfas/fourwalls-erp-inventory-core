@@ -1,0 +1,12 @@
+@page "/quotes/{QuoteId:long}/pdf-preview"
+
+<PageTitle>Quote PDF</PageTitle>
+
+@if (QuoteId > 0)
+{
+    <iframe src="@($"/quotes/{QuoteId}/pdf")" style="width:100%; height:85vh; border:none;"></iframe>
+}
+
+@code {
+    [Parameter] public long QuoteId { get; set; }
+}

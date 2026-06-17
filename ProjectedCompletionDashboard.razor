@@ -1,0 +1,415 @@
+@page "/production/projected-completion"
+@rendermode InteractiveServer
+
+@implements IDisposable
+
+@inject IConfiguration Config
+
+@using Dapper
+@using Microsoft.Data.SqlClient
+
+<PageTitle>Projected Completion Dashboard</PageTitle>
+
+<style>
+
+    .pc-shell {
+        padding: 22px;
+        background: #eef2f7;
+        min-height: 100vh;
+    }
+
+    .pc-header {
+        background: linear-gradient(135deg,#111827,#312e81);
+        color: white;
+        padding: 24px;
+        border-radius: 16px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+
+    .summary-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+        gap:16px;
+        margin-bottom:22px;
+    }
+
+    .summary-card {
+        background:white;
+        border-radius:14px;
+        padding:18px;
+        box-shadow:0 2px 8px rgba(0,0,0,.08);
+        border-left:7px solid #0d6efd;
+    }
+
+    .summary-label {
+        color:#666;
+        font-size:13px;
+        margin-bottom:8px;
+    }
+
+    .summary-value {
+        font-size:34px;
+        font-weight:800;
+    }
+
+    .projection-grid {
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(420px,1fr));
+        gap:18px;
+    }
+
+    .projection-card {
+        background:white;
+        border-radius:16px;
+        padding:20px;
+        box-shadow:0 3px 10px rgba(0,0,0,.08);
+        border-top:8px solid #198754;
+    }
+
+    .risk-warning {
+        border-top-color:#fd7e14;
+        background:#fff8f0;
+    }
+
+    .risk-critical {
+        border-top-color:#dc3545;
+        background:#fff5f5;
+        animation:pulse 2s infinite;
+    }
+
+    @@keyframes pulse {
+        0% { transform:scale(1); }
+        50% { transform:scale(1.01); }
+        100% { transform:scale(1); }
+    }
+
+    .order-title {
+        font-size:28px;
+        font-weight:800;
+    }
+
+    .order-sub {
+        color:#666;
+        margin-top:4px;
+    }
+
+    .metric-grid {
+        display:grid;
+        grid-template-columns:repeat(2,1fr);
+        gap:12px;
+        margin-top:18px;
+    }
+
+    .metric-box {
+        background:#eef2f7;
+        border-radius:12px;
+        padding:12px;
+    }
+
+    .metric-label {
+        font-size:12px;
+        color:#666;
+    }
+
+    .metric-value {
+        font-size:24px;
+        font-weight:800;
+        margin-top:4px;
+    }
+
+    .risk-banner {
+        margin-top:18px;
+        border-radius:12px;
+        padding:14px;
+        text-align:center;
+        font-size:18px;
+        font-weight:800;
+    }
+
+    .risk-normal-banner {
+        background:#d1e7dd;
+        color:#0f5132;
+    }
+
+    .risk-warning-banner {
+        background:#fff3cd;
+        color:#664d03;
+    }
+
+    .risk-critical-banner {
+        background:#f8d7da;
+        color:#842029;
+    }
+
+</style>
+
+<div class="pc-shell">
+
+    <div class="pc-header">
+
+        <div style="font-size:14px; opacity:.85;">
+            APS Forecasting + Ship Risk
+        </div>
+
+        <div style="font-size:40px; font-weight:800;">
+            📦 Projected Completion Dashboard
+        </div>
+
+        <div style="margin-top:8px;">
+            Production completion forecasting, workload projections, and late-risk visibility.
+        </div>
+
+        <div style="margin-top:12px; font-size:13px; opacity:.8;">
+            Last Refresh:
+            @LastRefresh.ToString("MM/dd/yyyy")
+            |
+            Auto Refresh:
+            Every @RefreshSeconds seconds
+        </div>
+
+    </div>
+
+    <div style="margin-bottom:18px;">
+        <button @onclick="LoadAsync">
+            Refresh Now
+        </button>
+    </div>
+
+    <div class="summary-grid">
+
+        <div class="summary-card">
+            <div class="summary-label">
+                Production Orders
+            </div>
+
+            <div class="summary-value">
+                @Rows.Count
+            </div>
+        </div>
+
+        <div class="summary-card">
+            <div class="summary-label">
+                Critical Risk
+            </div>
+
+            <div class="summary-value">
+                @Rows.Count(x => x.CapacityRiskLevel == "CRITICAL")
+            </div>
+        </div>
+
+        <div class="summary-card">
+            <div class="summary-label">
+                Warning Risk
+            </div>
+
+            <div class="summary-value">
+                @Rows.Count(x => x.CapacityRiskLevel == "WARNING")
+            </div>
+        </div>
+
+        <div class="summary-card">
+            <div class="summary-label">
+                Remaining Minutes
+            </div>
+
+            <div class="summary-value">
+                @Rows.Sum(x => x.EstimatedRemainingMinutes).ToString("N0")
+            </div>
+        </div>
+
+    </div>
+
+    <div class="projection-grid">
+
+        @foreach (var row in Rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.ProductionOrderNumber))
+            .OrderByDescending(x => x.EstimatedRemainingMinutes))
+        {
+            <div class="@GetProjectionCardClass(row)">
+
+                <div class="order-title">
+                    @row.ProductionOrderNumber
+                </div>
+
+                <div class="order-sub">
+                    @row.CustomerName
+                </div>
+
+                <div class="metric-grid">
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Remaining Minutes
+                        </div>
+
+                        <div class="metric-value">
+                            @row.EstimatedRemainingMinutes.ToString("N0")
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Risk Level
+                        </div>
+
+                        <div class="metric-value">
+                            @row.CapacityRiskLevel
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Completion Date
+                        </div>
+
+                        <div class="metric-value" style="font-size:18px;">
+                            @row.EstimatedCompletionDate.ToString("MM-dd HH:mm")
+                        </div>
+                    </div>
+
+                    <div class="metric-box">
+                        <div class="metric-label">
+                            Late Risk
+                        </div>
+
+                        <div class="metric-value">
+                            @(row.IsLateRisk ? "YES" : "NO")
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="@GetRiskBannerClass(row)">
+
+                    @if (row.CapacityRiskLevel == "CRITICAL")
+                    {
+                        <span>
+                            🚨 CRITICAL SHIP RISK
+                        </span>
+                    }
+                    else if (row.CapacityRiskLevel == "WARNING")
+                    {
+                        <span>
+                            ⚠ WATCH CLOSELY
+                        </span>
+                    }
+                    else
+                    {
+                        <span>
+                            ✅ HEALTHY PROJECTION
+                        </span>
+                    }
+
+                </div>
+
+            </div>
+        }
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<ProjectedCompletionRow> Rows = new();
+
+    private DateTime LastRefresh = DateTime.Now;
+
+    private int RefreshSeconds = 15;
+
+    private Timer? RefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        RefreshTimer =
+            new Timer(
+                async _ =>
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadAsync();
+                        StateHasChanged();
+                    });
+                },
+                null,
+                TimeSpan.FromSeconds(RefreshSeconds),
+                TimeSpan.FromSeconds(RefreshSeconds));
+    }
+
+    private async Task LoadAsync()
+    {
+        using var conn =
+            new SqlConnection(
+                Config.GetConnectionString("ERP"));
+
+        var sql = @"
+SELECT *
+FROM dbo.vw_ProductionProjectedCompletion
+ORDER BY
+    IsLateRisk DESC,
+    EstimatedRemainingMinutes DESC
+";
+
+        var rows =
+            await conn.QueryAsync<ProjectedCompletionRow>(sql);
+
+        Rows = rows.ToList();
+
+        LastRefresh = DateTime.Now;
+    }
+
+    private string GetProjectionCardClass(ProjectedCompletionRow row)
+    {
+        if (row.CapacityRiskLevel == "CRITICAL")
+        {
+            return "projection-card risk-critical";
+        }
+
+        if (row.CapacityRiskLevel == "WARNING")
+        {
+            return "projection-card risk-warning";
+        }
+
+        return "projection-card";
+    }
+
+    private string GetRiskBannerClass(ProjectedCompletionRow row)
+    {
+        if (row.CapacityRiskLevel == "CRITICAL")
+        {
+            return "risk-banner risk-critical-banner";
+        }
+
+        if (row.CapacityRiskLevel == "WARNING")
+        {
+            return "risk-banner risk-warning-banner";
+        }
+
+        return "risk-banner risk-normal-banner";
+    }
+
+    public void Dispose()
+    {
+        RefreshTimer?.Dispose();
+    }
+
+    private sealed class ProjectedCompletionRow
+    {
+        public long ProductionOrderId { get; set; }
+
+        public string ProductionOrderNumber { get; set; } = "";
+
+        public string CustomerName { get; set; } = "";
+
+        public decimal EstimatedRemainingMinutes { get; set; }
+
+        public DateTime EstimatedCompletionDate { get; set; }
+
+        public string CapacityRiskLevel { get; set; } = "";
+
+        public bool IsLateRisk { get; set; }
+    }
+}
