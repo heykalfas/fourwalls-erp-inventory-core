@@ -1,40 +1,42 @@
 # FourWalls ERP - Enterprise Suite
 
-A full-scale Enterprise Resource Planning (ERP) platform built using **Blazor Interactive Server**, **ASP.NET Core**, and an optimized relational database infrastructure. 
+A robust, multi-module Enterprise Resource Planning (ERP) platform built using **Blazor Interactive Server**, **ASP.NET Core**, and an optimized relational database infrastructure. 
 
-This repository showcases a highly decoupled, multi-module business intelligence and operations ecosystem engineered to manage high-throughput relational transactions, material constraints, and live workflows with sub-millisecond execution times.
+This repository showcases a highly decoupled enterprise architecture engineered to handle high-throughput relational transactions, complex material requirements planning (MRP), and live workflow orchestration with sub-millisecond database execution times.
 
-## 📁 Repository & System Architecture
+---
+
+## 📁 Core System Modules
 
 ### 💻 Presentation & Frontend Layer
-* **📁 Inventory:** Cross-location stock balancing, live adjustment ledgers, and dynamic time-travel auditing snapshots (`InventorySnapshots.razor`).
-* **📁 Material Planning:** Advanced planning matrix evaluating active production demands against current physical stock allocations to flag material shortages.
-* **📁 Receiving:** Multi-state workflow management coordinating line-item verification from draft statuses through permanent ledger updates.
-* **📁 Additional Modules:** Scalable domain interfaces managing full corporate operations pipelines.
+* **📁 Inventory:** Coordinates cross-location stock balancing, live transaction ledgers, and dynamic time-travel auditing snapshots (`InventorySnapshots.razor`) utilizing high-density data streams.
+* **📁 Material Requirements Planning (MRP):** Features an advanced planning matrix (`MaterialPlanning.razor`) that evaluates active production orders against current physical stock allocations to flag item shortages dynamically.
+* **📁 Supply Chain & Receiving Lifecycle:** Multi-state document workflow validation (`ReceivingList.razor` / `ReceivingDetail.razor`) ensuring line-item updates progress securely from draft statuses through permanent ledger post operations.
+* **📁 Purchasing:** Built to handle operational procurement flows, vendor order management, and multi-line item tracking pipelines.
 
-### 🗄️ Relational Data Infrastructure (`/initialize-erp-database.sql`)
-The backend is driven by a comprehensive SQL schema optimized for high-concurrency transactional consistency and relational integrity:
-* **Production Tables:** Normalization models handling complex relational dependencies across inventory states, bill of materials (BOM), and transaction headers.
-* **Optimized Views:** Pre-compiled reporting boundaries designed to handle complex multi-table joins without table-lock contention.
-* **Stored Procedures & Functions:** Performance-critical operations isolated at the database engine layer to streamline ledger balancing and record mutations.
+### 🗄️ Relational Data Infrastructure (`/Database`)
+The backend is driven by an extensive relational SQL schema optimized for transactional consistency, data integrity, and high-concurrency workloads:
+* **Production Tables:** Normalization models built to manage complex operational dependencies across physical parts, inventory states, and transactional headers.
+* **Optimized Views:** Pre-compiled reporting boundaries designed to execute multi-table ledger joins efficiently without table-lock contention.
+* **Stored Procedures & Functions:** Performance-critical operations isolated right at the database engine layer to streamline ledger mutations and record indexing.
 
 ---
 
 ## 🛠️ The Technical Stack & Tooling
 
-* **UI Framework:** Blazor Interactive Server (C# Component Architecture) utilizing native JavaScript Interoperability (`IJSRuntime`) for seamless data streaming.
-* **Data Access Layer:** Direct micro-ORM data mapping via **Dapper** and unmanaged `Microsoft.Data.SqlClient` context bindings to bypass heavy ORM framework overhead.
-* **Reporting Engines:** Asynchronous data processing utilizing `ClosedXML` to generate native Excel workbooks without causing server-side RAM starvation.
+* **UI Framework:** Blazor Interactive Server (C# Component Framework) optimized with isolated UI states, low-overhead styling paradigms, and native JavaScript Interoperability (`IJSRuntime`).
+* **Data Access Layer:** Direct micro-ORM data mapping via **Dapper** and unmanaged `Microsoft.Data.SqlClient` connection contexts to completely bypass heavy ORM framework overhead.
+* **Reporting Engines:** Asynchronous data processing utilizing `ClosedXML` to generate native Excel workbooks without causing server-side memory starvation patterns.
 
 ---
 
-## 📈 Advanced Engineering Highlights
+## 📈 Advanced Architectural Highlights Demonstrated
 
 ### 1. Micro-ORM Performance Over Heavy ORMs
-Critical, high-throughput accounting and fulfillment data pathways—such as the complex cross-facility inventory relocations in `InventoryTransfer.razor`—bypass restrictive Entity Framework abstractions. Instead, they leverage streamlined **Dapper micro-context execution** to minimize latency during multi-row allocations.
+Critical, high-throughput accounting and fulfillment pathways—such as the complex cross-facility inventory relocations found in `InventoryTransfer.razor`—bypass restrictive abstractions. Instead, they leverage streamlined **Dapper micro-context execution** to eliminate overhead during heavy multi-row mutations.
 
-### 2. High-Density Document Compilation
-Leverages asynchronous stream bridges to compile live tracking data straight into spreadsheet matrices, avoiding server-side memory starvation patterns when generating large data snapshots.
+### 2. Live SignalR State Synchronization
+The application exploits Blazor's real-time SignalR circuit to deliver instantaneous tabular updates, dynamic visual styling changes, and automated warning indicators straight to the administrative dashboard without relying on heavy client-side JavaScript frameworks.
 
-### 3. Engine-Level Isolation
-Architected with clean execution boundaries, allowing compute-heavy logistics optimization tasks to be handled via low-level native logic or pre-compiled stored procedures without blocking principal user interface threads.
+### 3. Engine-Level Computational Isolation
+Designed with clear boundaries, allowing compute-heavy logistics tracking or massive inventory evaluation loops to be offloaded into pre-compiled stored procedures or standalone native logic, ensuring main UI threads remain perfectly fluid.
